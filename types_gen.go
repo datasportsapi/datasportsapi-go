@@ -66,7 +66,7 @@ type Fixture struct {
 	HomeSeed *string `json:"homeSeed"`
 	// Seed or entry status of the away side; see homeSeed.
 	AwaySeed *string `json:"awaySeed"`
-	// Ranking of the home side as the source attaches it to the fixture. On UFC bouts: the fighter’s position in the division’s rankings when the bout took place, with 0 for the champion. Tennis players (since 2026-11-23): their ATP or WTA singles position, the one shown in the `atp` / `wta` lists of /v2/rankings rather than the live lists, taken from the source’s most recent reply about the match; doubles pairs and unranked players get null. Other sports (since 2026-11-23): the side’s own standing where the source keeps one, such as the world ranking of a rugby team. Since 2026-11-23 lists carry it as well, with the side’s own ranking; the UFC position at fight time comes only with /fixtures/{id}. MMA (since 2026-11-25): once a bout is over, lists show null here, because all a list knows is today's rank (homeCurrentRanking); the rank on fight night stays on /v2/fixtures/{id}. Null when no ranking is attached, as for most fixtures. Available since 2026-11-18.
+	// Ranking of the home side as the source attaches it to the fixture. On UFC bouts: the fighter’s position in the division’s rankings when the bout took place, with 0 for the champion. Tennis players (since 2026-11-23): their ATP or WTA singles position, the one shown in the `atp` / `wta` lists of /v2/rankings rather than the live lists, taken from the source’s most recent reply about the match; doubles pairs and unranked players get null. Other sports (since 2026-11-23): the side’s own standing where the source keeps one, such as the world ranking of a rugby team. Since 2026-11-23 lists carry it as well, as the side’s present-day ranking. For a match that is over, /v2/fixtures/{id} gives the rank the side held on match day; since 2026-11-28 lists show that same match-day rank too, as soon as the fixture has been opened once with /v2/fixtures/{id}, and until then they keep today’s rank (MMA lists: null instead, since today’s rank is homeCurrentRanking). Null when no ranking is attached, as for most fixtures. Available since 2026-11-18.
 	HomeRanking *int64 `json:"homeRanking"`
 	// Ranking of the away side; see homeRanking. Available since 2026-11-18.
 	AwayRanking *int64 `json:"awayRanking"`
@@ -1815,7 +1815,7 @@ type DownAndDistance struct {
 	YardLine *int64 `json:"yardLine"`
 	// True if the goal line is the line to gain (the source calls it isGoalPossession).
 	GoalToGo *bool `json:"goalToGo"`
-	// Kind of play the ball is set up for: scrimmage play, kickoff or try.
+	// Kind of play the ball is set up for: scrimmage play, kickoff, try or a free kick after a safety.
 	PlayType *DownPlayType `json:"playType"`
 }
 
@@ -2772,7 +2772,7 @@ type PlayerFixture struct {
 	HomeSeed *string `json:"homeSeed"`
 	// Seed or entry status of the away side, following the same rules as homeSeed.
 	AwaySeed *string `json:"awaySeed"`
-	// Ranking of the home side as the source attaches it to the fixture. On UFC bouts: the fighter’s position in the division’s rankings when the bout took place, with 0 for the champion. Tennis players (since 2026-11-23): their ATP or WTA singles position, the one shown in the `atp` / `wta` lists of /v2/rankings rather than the live lists, taken from the source’s most recent reply about the match; doubles pairs and unranked players get null. Other sports (since 2026-11-23): the side’s own standing where the source keeps one, such as the world ranking of a rugby team. Since 2026-11-23 lists carry it as well, with the side’s own ranking; the UFC position at fight time comes only with /fixtures/{id}. MMA (since 2026-11-25): once a bout is over, lists show null here, because all a list knows is today's rank (homeCurrentRanking); the rank on fight night stays on /v2/fixtures/{id}. Null when no ranking is attached, as for most fixtures. Available since 2026-11-18.
+	// Ranking of the home side as the source attaches it to the fixture. On UFC bouts: the fighter’s position in the division’s rankings when the bout took place, with 0 for the champion. Tennis players (since 2026-11-23): their ATP or WTA singles position, the one shown in the `atp` / `wta` lists of /v2/rankings rather than the live lists, taken from the source’s most recent reply about the match; doubles pairs and unranked players get null. Other sports (since 2026-11-23): the side’s own standing where the source keeps one, such as the world ranking of a rugby team. Since 2026-11-23 lists carry it as well, as the side’s present-day ranking. For a match that is over, /v2/fixtures/{id} gives the rank the side held on match day; since 2026-11-28 lists show that same match-day rank too, as soon as the fixture has been opened once with /v2/fixtures/{id}, and until then they keep today’s rank (MMA lists: null instead, since today’s rank is homeCurrentRanking). Null when no ranking is attached, as for most fixtures. Available since 2026-11-18.
 	HomeRanking *int64 `json:"homeRanking"`
 	// Ranking of the away side; see homeRanking. Available since 2026-11-18.
 	AwayRanking *int64 `json:"awayRanking"`
@@ -3127,7 +3127,7 @@ type RaceSession struct {
 	Parts []RaceSessionPart `json:"parts"`
 }
 
-// One segment of a session, listed in run order: a round of a knock-out qualifying (Q1–Q3 in Formula 1, Q1 / Q2 in MotoGP), or the one part of a Formula 1 practice — while the practice runs, its live timing sits in that part’s table, while the practice’s own table is just the entry list.
+// One segment of a session, listed in run order: a round of a knock-out qualifying (Q1–Q3 in Formula 1, Q1 / Q2 in MotoGP), or the one part of a Formula 1 practice. Until the session ends, the source keeps nothing but the entry list as the session’s own table, so /v2/races/{id}/results?session= hands back the live order of the part now running in its place.
 type RaceSessionPart struct {
 	// Id of the segment; use it as session= on /v2/races/{id}/results to fetch only that segment’s results.
 	ID int64 `json:"id"`
@@ -3173,9 +3173,9 @@ type RaceResult struct {
 	PitStops *int64 `json:"pitStops"`
 	// Overall time in ms for a race or stage, or the best lap in practice and qualifying. Null for lapped and non-classified competitors, and for a classified rider without a time in our data source; in series that only publish gaps (Formula E, DTM, MotoGP before 2025) the winner alone has one. Since 2026-11-25 a value is treated as a total or as a gap by its own shape, wherever in the source's row it arrives. Unit: milliseconds.
 	TimeMs *int64 `json:"timeMs"`
-	// Gap to the winner. Null for the winner itself, for lapped or non-classified competitors, and for a classified rider with no time logged by our data source. Unit: milliseconds.
+	// Gap to the winner. Null for the winner itself and for non-classified competitors; null too for a lapped row when the source publishes no gap for it or just a +0.000 filler, and for a classified rider with no time logged by our data source. Whenever the source does give a gap it is passed on, lapped row or not. Unit: milliseconds.
 	GapMs *int64 `json:"gapMs"`
-	// Gap to the competitor immediately in front; null for the winner, for lapped and non-classified competitors, and for a classified rider without a time in our data source. Unit: milliseconds.
+	// Gap to the competitor immediately in front. Null for the winner and for non-classified competitors; null too for a lapped row when the source publishes no interval for it or just a +0.000 filler, and for a classified rider without a time in our data source. Whenever the source does give an interval it is passed on, lapped row or not. Unit: milliseconds.
 	IntervalMs *int64 `json:"intervalMs"`
 	// Quickest lap this competitor set, in ms (races). Unit: milliseconds.
 	BestLapMs *int64 `json:"bestLapMs"`
@@ -5351,7 +5351,7 @@ type TennisGameScore struct {
 	Away string `json:"away"`
 }
 
-// One entry of a match timeline in basketball, ice hockey or darts, since 2026-11-23 football and tennis, since 2026-11-24 table tennis and American football, and since 2026-11-27 baseball: shots with where they were taken, saves, penalties, goals, set pieces and periods, and in darts each dart and each visit. Live since 2026-11-13, roughly 5 seconds after the moment (football and tennis about 1–2 seconds; also pushed as timelineEvent frames on tracking:{id}); the source can still revise or withdraw an event afterwards. Events the source withdrew are not included. Football and tennis timelines exist only for matches captured live.
+// One entry of a match timeline in basketball, ice hockey or darts, since 2026-11-23 football and tennis, since 2026-11-24 table tennis and American football, and since 2026-11-27 baseball: shots with where they were taken, saves, penalties, goals, set pieces and periods, and in darts each dart and each visit. Live since 2026-11-13, roughly 5 seconds after the moment (football and tennis about 1–2 seconds; also pushed as timelineEvent frames on tracking:{id}); the source can still revise or withdraw an event afterwards. Events the source withdrew are not included, and since 2026-11-28 neither is a football goal that VAR ruled out, even though the source still lists it. Football and tennis timelines exist only for matches captured live.
 type TimelineEvent struct {
 	// Key that identifies the event within the fixture and never changes.
 	Key string `json:"key"`
@@ -5734,7 +5734,7 @@ type WsRaceSessions struct {
 	Sessions []RaceSession `json:"sessions"`
 }
 
-// On race:{id}: the classification of a session has changed — the running session, or one of its parts (each part gets its own frames). The server checks every 2 s while the session is running (since 2026-11-22; every 10 s before) and then, for 30 minutes after it ends, every 60 s, because the source adds the winner’s time and the fastest lap only minutes after the flag. A frame is sent only when something differs.
+// On race:{id}: the classification of a session has changed — the running session, or one of its parts (each part gets its own frames, and since 2026-11-28 each is followed at once by a frame for the session as a whole, carrying the running part’s live order; every frame’s results are what GET /v2/races/{id}/results?session= returns for that id). The server checks every 2 s while the session is running (since 2026-11-22; every 10 s before) and then, for 30 minutes after it ends, every 60 s, because the source adds the winner’s time and the fastest lap only minutes after the flag. A frame is sent only when something differs.
 type WsRaceResults struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6197,6 +6197,8 @@ const (
 	DownPlayTypeKickoff DownPlayType = "kickoff"
 	// The try after a touchdown — a kick for the extra point or a two-point attempt — with no down in play.
 	DownPlayTypeConversion DownPlayType = "conversion"
+	// The kick a team makes from its own end after conceding a safety; no down is in play. Since 2026-11-28 (served as `other` before).
+	DownPlayTypeFreeKick DownPlayType = "freeKick"
 	// Any play type missing from this list.
 	DownPlayTypeOther DownPlayType = "other"
 )

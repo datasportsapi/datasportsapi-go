@@ -2845,7 +2845,7 @@ type FixturesListParams struct {
 	Category *int64
 	// two-letter Country.code (EN, ES, US …; case-insensitive), used together with sport — returns the date’s fixtures from that country’s categories in the sport, on a single page. Available since 2026-11-04.
 	Country *string
-	// only when sport is the sole filter: page index 0–99 (defaults to 0), each page covering 10 leagues. A league with no fixture that day can leave a page short or even empty; cursor does not. Default: 0.
+	// only when sport is the sole filter: page index 0–99 (defaults to 0), each page covering 10 leagues. A league with no fixture that day can leave a page short or even empty, and numbered paging ends at page 99, that is 1,000 leagues, fewer than a busy football day holds; cursor has neither limit and gets to the last league of any day. Default: 0.
 	Page *int64
 	// the meta.nextCursor of the previous page, used instead of page with sport alone or with no filter at all. A cursor works for one hour and only with the sport and date it came from. Available since 2026-11-23.
 	Cursor *string
@@ -2922,7 +2922,7 @@ type FixturesSummaryParams struct {
 	Category *int64
 	// together with sport: a two-letter Country.code, as on /v2/fixtures.
 	Country *string
-	// only with sport as the sole filter: page index 0–99, 50 leagues a page. Default: 0.
+	// only with sport as the sole filter: page index 0–99, 50 leagues a page; paging by cursor has no such cap and gets to the end of any day. Default: 0.
 	Page *int64
 	// the meta.nextCursor of the previous page.
 	Cursor *string

@@ -14,7 +14,7 @@ type Fixture struct {
 	Sport string `json:"sport"`
 	// Current state of the match.
 	Status Status `json:"status"`
-	// Kick-off time. Holds the scheduled start until the source logs the actual kick-off, which then takes its place (the live feed delivers it a few minutes after play begins). Identical across all endpoints and WebSocket deltas. Matches from before 1970 have one too (they read null until 2026-11-23).
+	// Kick-off time. Holds the scheduled start until the source logs the actual kick-off, which then takes its place (the live feed delivers it a few minutes after play begins). Since 2026-11-30 a planned time the source still has ahead of now, while its own clock already runs the first period, gives way to the moment that period began, during the match and after it. Identical across all endpoints and WebSocket deltas. Matches from before 1970 have one too (they read null until 2026-11-23).
 	StartTime *string `json:"startTime"`
 	// The moment the match finished according to the source's records. Stays null while the match is unfinished, and for a match whose finishing time the source never logged. A match spread over several days, such as a cricket Test, shows up in /v2/fixtures?date= for each day between startTime and endTime. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
@@ -134,7 +134,7 @@ type Fixture struct {
 	AwayFirst *bool `json:"awayFirst"`
 	// Sports with a running clock, such as football: the stoppage minutes the officials announced for each period, keyed as in ScoreSide.periods (period1 and period2 for the halves, extra1 / extra2 for the two halves of extra time). A period's figure stays here once it is over, whereas clock.injuryTimeMinutes only covers the period being played and turns null at a break, so the first half's added time can still be read at half-time and after the match. Null when nothing was announced, and on fixtures saved before 2026-11-26 until they are fetched again. WebSocket deltas carry the periods that change. Unit: minutes. Available since 2026-11-26.
 	AddedTime map[string]float64 `json:"addedTime"`
-	// Becomes true when the source publishes lineups for the fixture, whether predicted or official (check `confirmed` on /v2/fixtures/{id}/lineups to tell them apart), and false if they are withdrawn. We set it the moment the source’s live feed announces lineups, or when a lineup we fetch contains players. Null means we have no information yet (no announcement observed, nothing fetched). WebSocket deltas carry it live — on fixture:{id} from before kick-off, and on the list channels once play starts. After the final whistle the flag keeps the value it had during play, in REST and in every list (until 2026-11-26 it turned null there). Available since 2026-11-04.
+	// Becomes true when the source publishes lineups for the fixture, whether predicted or official (check `confirmed` on /v2/fixtures/{id}/lineups to tell them apart). False has two causes: the lineups were withdrawn, or (since 2026-11-30) the source replied that this fixture has none. That reply only fills a flag that was still null, never turns a true into false, and lineups that appear later make it true. We set it the moment the source’s live feed announces lineups, or when we fetch the fixture’s lineups from the source. Null means we have no information yet (no announcement observed, nothing fetched). WebSocket deltas carry it live — on fixture:{id} from before kick-off, and on the list channels once play starts. After the final whistle the flag keeps the value it had during play, in REST and in every list (until 2026-11-26 it turned null there). Available since 2026-11-04.
 	LineupsAvailable *bool `json:"lineupsAvailable"`
 	// Becomes true when the official lineups are released (matching `confirmed` on /v2/fixtures/{id}/lineups); otherwise behaves like lineupsAvailable, with null meaning we have no information. Delivered live via WebSocket deltas. Available since 2026-11-04.
 	LineupsConfirmed *bool `json:"lineupsConfirmed"`
@@ -391,7 +391,7 @@ type FixturePatch struct {
 	HomeMembers []TeamRef `json:"homeMembers,omitempty"`
 	// The players of the away pair; see homeMembers. Available since 2026-11-25.
 	AwayMembers []TeamRef `json:"awayMembers,omitempty"`
-	// True when lineups are published and false when they are pulled, sent as soon as the source announces it, including before kick-off (fixture:{id}). Available since 2026-11-04.
+	// True when lineups are published; false when they are pulled or the source reports there will be none. Sent as soon as the source announces it, including before kick-off (fixture:{id}). Available since 2026-11-04.
 	LineupsAvailable *bool `json:"lineupsAvailable,omitempty"`
 	// Signals that the official lineups have been released. Available since 2026-11-04.
 	LineupsConfirmed *bool `json:"lineupsConfirmed,omitempty"`
@@ -2720,7 +2720,7 @@ type PlayerFixture struct {
 	Sport string `json:"sport"`
 	// Current state of the match.
 	Status Status `json:"status"`
-	// When the match starts: initially the planned time, swapped for the actual kick-off once our data source logs it (its live feed delivers this a few minutes after the start). Every endpoint and every WebSocket delta carries the same value.
+	// When the match starts: initially the planned time, swapped for the actual kick-off once our data source logs it (its live feed delivers this a few minutes after the start). Since 2026-11-30, should the source keep a planned time that is still to come while its clock has the first period going, the start of that period is served instead, live and once the match is over. Every endpoint and every WebSocket delta carries the same value.
 	StartTime *string `json:"startTime"`
 	// When the match finished, as the source logged it; null until then and when it logged no time. A cricket Test or other multi-day match is in the date lists for every day from startTime to this. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
@@ -2840,7 +2840,7 @@ type PlayerFixture struct {
 	AwayFirst *bool `json:"awayFirst"`
 	// Running-clock sports such as football: the announced stoppage minutes per period, keyed like ScoreSide.periods (period1, period2, extra1, extra2), kept after each period ends (clock.injuryTimeMinutes covers only the period in play). Null when none was announced, and on fixtures saved before 2026-11-26 until they are fetched again. Unit: minutes. Available since 2026-11-26.
 	AddedTime map[string]float64 `json:"addedTime"`
-	// `true` once our data source has published lineups for the fixture, whether predicted or official (`confirmed` on /v2/fixtures/{id}/lineups tells you which); `false` if they were withdrawn. We set it the moment the source’s live feed announces lineups, or when a lineup we fetch contains players. Null means we have no information (no announcement observed, nothing fetched). WebSocket deltas carry it live — on fixture:{id} from before kick-off, and on the list channels once play starts. After the final whistle the flag keeps the value it had during play, in REST and in every list (until 2026-11-26 it turned null there). Available since 2026-11-04.
+	// `true` once our data source has published lineups for the fixture, whether predicted or official (`confirmed` on /v2/fixtures/{id}/lineups tells you which); `false` if they were withdrawn or, since 2026-11-30, if the source has told us the fixture has none (this only replaces null, never a true, and a lineup published afterwards makes it true). We set it the moment the source’s live feed announces lineups, or when we fetch the fixture’s lineups from the source. Null means we have no information (no announcement observed, nothing fetched). WebSocket deltas carry it live — on fixture:{id} from before kick-off, and on the list channels once play starts. After the final whistle the flag keeps the value it had during play, in REST and in every list (until 2026-11-26 it turned null there). Available since 2026-11-04.
 	LineupsAvailable *bool `json:"lineupsAvailable"`
 	// `true` once official lineups have been released (`confirmed` on /v2/fixtures/{id}/lineups), set in the same way as lineupsAvailable; null means we have no information. Delivered live through WebSocket deltas. Available since 2026-11-04.
 	LineupsConfirmed *bool `json:"lineupsConfirmed"`
@@ -5351,7 +5351,7 @@ type TennisGameScore struct {
 	Away string `json:"away"`
 }
 
-// One entry of a match timeline in basketball, ice hockey or darts, since 2026-11-23 football and tennis, since 2026-11-24 table tennis and American football, and since 2026-11-27 baseball: shots with where they were taken, saves, penalties, goals, set pieces and periods, and in darts each dart and each visit. Live since 2026-11-13, roughly 5 seconds after the moment (football and tennis about 1–2 seconds; also pushed as timelineEvent frames on tracking:{id}); the source can still revise or withdraw an event afterwards. Events the source withdrew are not included, and since 2026-11-28 neither is a football goal that VAR ruled out, even though the source still lists it. Since 2026-11-29 a repeated goal, card, penalty, timeout, injury or period score row, posted by the source at the same second with identical content (and the same player where there is one), is listed only once. Football and tennis timelines exist only for matches captured live.
+// One entry of a match timeline in basketball, ice hockey or darts, since 2026-11-23 football and tennis, since 2026-11-24 table tennis and American football, and since 2026-11-27 baseball: shots with where they were taken, saves, penalties, goals, set pieces and periods, and in darts each dart and each visit. Live since 2026-11-13, roughly 5 seconds after the moment (football and tennis about 1–2 seconds; also pushed as timelineEvent frames on tracking:{id}); the source can still revise or withdraw an event afterwards. Events the source withdrew are not included, and since 2026-11-28 neither is a football goal that VAR ruled out, even though the source still lists it. Since 2026-11-29 a repeated goal, card, penalty, timeout, injury or period score row, posted by the source at the same second with identical content (and the same player where there is one), is listed only once. Since 2026-11-30 an end-of-match row that comes back identical, with no new period begun in between, is also kept just once. Football and tennis timelines exist only for matches captured live.
 type TimelineEvent struct {
 	// Key that identifies the event within the fixture and never changes.
 	Key string `json:"key"`

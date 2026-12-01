@@ -211,6 +211,15 @@ func _() {
 	_, _ = res, err
 }
 
+// fixtures.standings
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Fixtures.Standings(ctx, id, &datasportsapi.FixturesStandingsParams{})
+	_, _ = res, err
+}
+
 // fixtures.teamForm
 func _() {
 	ctx := context.Background()

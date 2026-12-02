@@ -36,7 +36,7 @@ type Fixture struct {
 	Tier *FixtureTier `json:"tier"`
 	// Name of the group when the match is part of a group stage ("Group A", as in the round robin of the ATP Finals), otherwise null. The group’s matches are listed by /v2/leagues/{id}/groups/{groupId}/fixtures. Available since 2026-11-20.
 	Group *string `json:"group"`
-	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
+	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
 	Stale bool `json:"stale"`
 	// Where inside the season the source places the match, if that is somewhere below the league: a qualifier ("UK Championship Qualifiers 2026"), a stage like the playoffs ("NWSL, Playoffs") or a fight card; for a one-off tournament the source gives no id to make a league from, the tournament’s name. Null when the match sits straight under its league, and, since 2026-11-29, for a one-off competition that now arrives as a league of its own (league.name holds the name that sat here from 2026-11-24). It is text to show, not a key to match on; fixtures stored before it existed read null until they are fetched again. Available since 2026-11-23.
 	Stage *string `json:"stage"`
@@ -221,7 +221,7 @@ type Status struct {
 type ScoreSide struct {
 	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Once a match is under way neither side is null: a side still waiting for its first score reads 0 (since 2026-11-24; earlier, lists and frames could show null). Before the start, for fights (MMA keeps no score) and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current"`
-	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total). When the source’s breakdown is complete the values sum to `current`; it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map), with a title-dependent meaning: Counter-Strike and Dota 2 usually store 1 for each map a side won and 0 for the rest (maps not played count as 0, through period5 in a best of 3), but on events the source follows round by round (best-of-one matches, and the PGL Major since 2026-11-25) the value is how many rounds the side took on that map (13 / 6); in League of Legends it is the side’s kill count in game N, so the values do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
+	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total). When the source’s breakdown is complete the values sum to `current`; it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map), with a title-dependent meaning: Counter-Strike and Dota 2 usually store 1 for each map a side won and 0 for the rest (maps not played count as 0, through period5 in a best of 3), but on events the source follows round by round (best-of-one matches, and the PGL Major since 2026-11-25) the value is how many rounds the side took on that map (13 / 6; when a map runs into overtime the source’s number may fall below the real round count, e.g. 13 against 15 on a map /games gives as 13–16); in League of Legends it is the side’s kill count in game N, so the values do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
 	Periods map[string]float64 `json:"periods"`
 	// Tennis: points won in each set’s tie-break, using the same keys as `periods` (e.g. { "period2": 7 }).
 	TieBreaks map[string]float64 `json:"tieBreaks"`
@@ -1143,7 +1143,7 @@ type Incident struct {
 	AddedMinute *int64 `json:"addedMinute"`
 	// Game clock in seconds, if the source supplies it — present on all rows in ice hockey, basketball, handball and rugby, but only on period rows in football. Unit: seconds.
 	Second *int64 `json:"second"`
-	// Period in which the event took place. On period rows it is the period that just ended (ET → extra2, PEN → penalties, FT → period2 in football and period4 in basketball). On other rows it is the period bounded by the surrounding period rows, or the source’s own value when supplied; shoot-out kicks use penalties. A card shown to the bench takes the period its `benchMinute` falls in (since 2026-11-26). Null only if it cannot be determined (no period row yet and the period length for the sport is unknown).
+	// Period in which the event took place. On an ended period row it is the period that just ended (ET → extra2, PEN → penalties, FT → period2 in football and period4 in basketball); on the live period row it is the period now under way. On other rows it is the period bounded by the surrounding period rows, or the source’s own value when supplied; shoot-out kicks use penalties. A card shown to the bench takes the period its `benchMinute` falls in (since 2026-11-26). Null only if it cannot be determined (no period row yet and the period length for the sport is unknown).
 	Period *PeriodKey `json:"period"`
 	// Main player involved: the scorer, the booked or penalised player, the subject of a VAR check, or the shoot-out taker.
 	Player *PlayerRef `json:"player"`
@@ -1185,6 +1185,8 @@ type Incident struct {
 	Text *string `json:"text"`
 	// For a card, why it was shown ("Foul", "Violent conduct"); for a suspension, the offence ("Holding"); for a missed penalty, how it was missed ("Goalkeeper save", "Off target").
 	Reason *string `json:"reason"`
+	// Only ever true on a period row: the source’s marker for the period still in progress, labelled as the source labels it ("1st half", "2nd quarter"), its `minute` set to where that period is due to end and its scores showing the match so far. Once the period finishes, the row of its end takes its place. False on all other rows. Volleyball, table tennis, badminton and the other rally sports never get a live set row; their set rows hold sets won. Available since 2026-12-02.
+	Live bool `json:"live"`
 	// For a card: true if it was later withdrawn.
 	Rescinded *bool `json:"rescinded"`
 	// For a varDecision: true when the original decision was upheld.
@@ -1251,7 +1253,7 @@ type PitchSpot struct {
 	Y float64 `json:"y"`
 }
 
-// The record of the two teams against each other; the endpoint answers null when there is none.
+// The record of the two teams against each other, counted over their ten most recent finished meetings that had a result (this fixture joins them once it is over); the endpoint answers null when there is none. The counts are the source’s own unless they disagree with the meetings /v2/fixtures/{id}/h2h/fixtures returns, in which case they are worked out from those meetings.
 type H2H struct {
 	// Meetings won by the home team of this fixture.
 	HomeWins int64 `json:"homeWins"`
@@ -2770,7 +2772,7 @@ type PlayerFixture struct {
 	Tier *PlayerFixtureTier `json:"tier"`
 	// Name of the group when the match is part of a group stage ("Group A", as in the round robin of the ATP Finals), otherwise null. The group’s matches are listed by /v2/leagues/{id}/groups/{groupId}/fixtures. Available since 2026-11-20.
 	Group *string `json:"group"`
-	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
+	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
 	Stale bool `json:"stale"`
 	// Where inside the season the source places the match, if that is somewhere below the league: a qualifier ("UK Championship Qualifiers 2026"), a stage like the playoffs ("NWSL, Playoffs") or a fight card; for a one-off tournament the source gives no id to make a league from, the tournament’s name. Null when the match sits straight under its league, and, since 2026-11-29, for a one-off competition that now arrives as a league of its own (league.name holds the name that sat here from 2026-11-24). It is text to show, not a key to match on; fixtures stored before it existed read null until they are fetched again. Available since 2026-11-23.
 	Stage *string `json:"stage"`
@@ -4211,6 +4213,16 @@ type PlayerYearEntry struct {
 	MissingReason *PlayerMissingReason `json:"missingReason"`
 }
 
+// The results of a player’s team in the games he took part in, for one row of his career table (as the source’s career table counts them).
+type CareerRecord struct {
+	// Games his team won.
+	Wins int64 `json:"wins"`
+	// Games that ended level.
+	Draws int64 `json:"draws"`
+	// Games his team lost.
+	Losses int64 `json:"losses"`
+}
+
 // One row of a player’s career table: their statistics for a single competition, season and type.
 type PlayerCareerSeason struct {
 	// Competition the row covers.
@@ -4223,6 +4235,8 @@ type PlayerCareerSeason struct {
 	Type SeasonStatsType `json:"type"`
 	// Totals and averages for the season, keyed exactly as in /v2/players/{id}/statistics (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, and units are spelled out in the key). Ratings are rounded to two decimal places.
 	Statistics map[string]float64 `json:"statistics"`
+	// How his team fared (wins, draws, losses) in the games he appeared in for this row. Available since 2026-12-02. null when the source has no such tally for the row, which for now means every sport but football.
+	Record *CareerRecord `json:"record"`
 }
 
 // One row from /v2/rankings/{type}, showing a team’s or competitor’s position in that ranking table.
@@ -6409,12 +6423,20 @@ const (
 	PositionTop Position = "top"
 	// Esports, League of Legends: jungler (since 2026-11-24).
 	PositionJungle Position = "jungle"
-	// Esports, League of Legends: mid laner (since 2026-11-24).
+	// Esports: mid laner in League of Legends, and position 2 in Dota 2 (since 2026-11-24).
 	PositionMid Position = "mid"
 	// Esports, League of Legends: bottom laner, the AD carry (since 2026-11-24).
 	PositionBot Position = "bot"
 	// Esports, League of Legends: support (since 2026-11-24).
 	PositionSupport Position = "support"
+	// Esports, Dota 2 position 1: the carry on the safe lane (since 2026-12-02).
+	PositionCarry Position = "carry"
+	// Esports, Dota 2 position 3: the offlaner (since 2026-12-02).
+	PositionOfflane Position = "offlane"
+	// Esports, Dota 2 position 4: the soft support (since 2026-12-02).
+	PositionSoftSupport Position = "softSupport"
+	// Esports, Dota 2 position 5: the hard support (since 2026-12-02).
+	PositionHardSupport Position = "hardSupport"
 	// A code that has no mapping for this sport; the raw value stays in `positionCode`.
 	PositionOther Position = "other"
 )
@@ -6505,7 +6527,7 @@ const (
 	IncidentTypeCard IncidentType = "card"
 	// A substitution in which playerIn comes on for playerOut.
 	IncidentTypeSubstitution IncidentType = "substitution"
-	// The end of a period, and nothing else: since 2026-10-23 a period still in progress gets no row. `period` names the period just finished, and `text` holds its scoreboard label (FT, HT, Q2, 2. set, 3rd period, …). The scores show the match score at that moment — for volleyball, table tennis and badminton the sets won so far; the points inside each set are given by /points and by the fixture’s `periods`.
+	// A period row. With `live` false it marks the end of a period: `period` names the period just finished. Since 2026-12-02 the period currently being played also has one, the source’s own marker, with `live` true: it is the last row of the list, its `minute` is where that period is due to end, and the ended row replaces it once the period is over (rally sports such as volleyball get none). `text` holds the scoreboard label (FT, HT, Q2, 2. set, 3rd period, …). The scores show the match score at that moment — for volleyball, table tennis and badminton the sets won so far; the points inside each set are given by /points and by the fixture’s `periods`.
 	IncidentTypePeriod IncidentType = "period"
 	// Announcement of added time: `addedMinute` extra minutes following `minute`.
 	IncidentTypeInjuryTime IncidentType = "injuryTime"

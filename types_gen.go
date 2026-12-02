@@ -16,7 +16,7 @@ type Fixture struct {
 	Status Status `json:"status"`
 	// Kick-off time. Holds the scheduled start until the source logs the actual kick-off, which then takes its place (the live feed delivers it a few minutes after play begins). Since 2026-11-30 a planned time the source still has ahead of now, while its own clock already runs the first period, gives way to the moment that period began, during the match and after it. Identical across all endpoints and WebSocket deltas. Matches from before 1970 have one too (they read null until 2026-11-23).
 	StartTime *string `json:"startTime"`
-	// When a finished match ended: the moment the source last changed the fixture after the finish. Null for every fixture that is not finished, in every sport, and when the source logged no such moment. Before 2026-12-01 it could hold the source’s scheduled end, even ahead of the finish (a one-day international that was over early still read 16:00Z). A match spread over several days, such as a cricket Test, shows up in /v2/fixtures?date= for each day between startTime and endTime. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
+	// When a finished match ended. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). Cricket matches take the end as the source records it. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence. Before 2026-12-01 it could hold the source’s scheduled end, even ahead of the finish (a one-day international that was over early still read 16:00Z). A match spread over several days, such as a cricket Test, shows up in /v2/fixtures?date= for each day between startTime and endTime. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
 	// Competition the fixture belongs to. Since 2026-11-29 a one-off event that the source runs without a league (tennis exhibitions such as "Exhibition Games" or "Match for Africa", category "Exhibition", and some minor regional football) comes with a league made from that event: an id, name, category and priority of its own, and image null. /v2/leagues/{id} returns its profile; seasons, standings and every other league endpoint give 404 for it, because the source keeps none. season and round stay null where the source has none. league is null only for a fixture that the source files under no competition at all.
 	League *LeagueRef `json:"league"`
@@ -219,7 +219,7 @@ type Status struct {
 
 // Score of one team.
 type ScoreSide struct {
-	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Once a match is under way neither side is null: a side still waiting for its first score reads 0 (since 2026-11-24; earlier, lists and frames could show null). Before the start, for fights (MMA keeps no score) and for fixtures whose coverage was canceled, it is null.
+	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Once a match is under way neither side is null: a side still waiting for its first score reads 0 (since 2026-11-24; earlier, lists and frames could show null). Before the start, for fights (MMA keeps no score) and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current"`
 	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total). When the source’s breakdown is complete the values sum to `current`; it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map), with a title-dependent meaning: Counter-Strike and Dota 2 usually store 1 for each map a side won and 0 for the rest (maps not played count as 0, through period5 in a best of 3), but on events the source follows round by round (best-of-one matches, and the PGL Major since 2026-11-25) the value is how many rounds the side took on that map (13 / 6); in League of Legends it is the side’s kill count in game N, so the values do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
 	Periods map[string]float64 `json:"periods"`
@@ -237,7 +237,7 @@ type ScoreSide struct {
 	Point *string `json:"point"`
 	// Football: number of red cards this side has received, counting second yellows. Once the match is under way it starts at 0 rather than null, on REST and, since 2026-11-26, in WebSocket deltas as well.
 	RedCards *int64 `json:"redCards"`
-	// Cricket: this side’s innings, numbered from the side’s own point of view: inning1 is the first time this side batted, whether it went in first or second (in a one-innings match each side has inning1 only). /points and /scorecard count innings in match order instead and give this per-side key as sideInning. Empty in other sports.
+	// Cricket: this side’s innings, numbered from the side’s own point of view: inning1 is the first time this side batted, whether it went in first or second (in a one-innings match each side has inning1 only; when a tie goes to a super over, that over is the side’s inning2, marked `superOver`). /points and /scorecard count innings in match order instead and give this per-side key as sideInning. Empty in other sports.
 	Innings map[string]CricketInnings `json:"innings"`
 	// Baseball: hit total, i.e. the H in the R/H/E line.
 	Hits *int64 `json:"hits"`
@@ -257,10 +257,12 @@ type CricketInnings struct {
 	RunRate *float64 `json:"runRate"`
 	// Only on a chasing innings: the run rate the target called for when the chase started (the target over the allotted overs, a figure the source fixes). It stays the same while the chase runs; the live figure is requiredRunRate. Null when the innings is not a chase.
 	TargetRunRate *float64 `json:"targetRunRate"`
-	// Only on a chasing innings: the runs this side has to reach to win, worked out as the opponents’ runs minus this side’s earlier innings, plus one. We compute it from the scores because the source sends none, so a target the officials revise (rain, DLS) is not reflected. Null when the innings is not a chase. Available since 2026-12-01.
+	// Only on a chasing innings: the runs this side has to reach to win, worked out as the opponents’ runs minus this side’s earlier innings, plus one, ignoring super-over runs when the regulation chase is set. Each super over then has a target of its own: one run more than the opponents made in their matching super over (since 2026-12-02). We compute it from the scores because the source sends none, so a target the officials revise (rain, DLS) is not reflected. Null when the innings is not a chase. Available since 2026-12-01.
 	Target *int64 `json:"target"`
 	// Only on a chasing innings of a limited-overs match: runs still needed per remaining over, derived from target, runs and the balls left (allotted overs = target ÷ targetRunRate). Null outside a chase, once the target is passed, once the balls run out, and whenever the allotted overs are unknown. Available since 2026-12-01.
 	RequiredRunRate *float64 `json:"requiredRunRate"`
+	// True when this innings is a super over, the one-over decider each side bats after a limited-overs match ends level (a second one follows if that is level too). A super over’s runs stay out of ScoreSide.current, which keeps the score of regulation play. False on every ordinary innings. Since 2026-12-02.
+	SuperOver bool `json:"superOver"`
 }
 
 // Timing data for a match. Running clocks (football, rugby, …): compute elapsed = periodOffsetSeconds + (now − periodStartedAt) and minute = floor(elapsed / 60) + 1; once periodEndSeconds is passed, display periodEndSeconds / 60 followed by "+" and the extra minutes. This applies only while status.phase is inprogress. Stop clocks (basketball, handball, ice hockey, …): playedSeconds is the value at playedAt and advances only while `running` is true. Tennis, table tennis, badminton and esports (set / map sports) carry only `periodStartedAt` (start of the current set or map), and only if the source sends it — the clock as a whole is frequently null. A field is null whenever the source does not provide it for that sport, unless the rules of the sport settle it: bandy, always two halves of 45 minutes, has periodCount, periodLengthSeconds, periodOffsetSeconds and periodEndSeconds filled in (since 2026-11-29). The entire clock is null when no clock exists and after the match ends. Lists other than /fixtures/{id} may include fewer clock fields (static values such as periodLengthSeconds can be null there). Just after a new period begins, playedSeconds and playedAt may still hold the last reading of the period before, until the source reports the new one (in rugby for some 30 seconds, seen 2026-11-29); over that gap work from periodStartedAt instead: elapsed = periodOffsetSeconds (if that is null, (period − 1) × periodLengthSeconds) + (now − periodStartedAt).
@@ -279,7 +281,7 @@ type Clock struct {
 	PlayedSeconds *float64 `json:"playedSeconds"`
 	// Timestamp at which `playedSeconds` was captured.
 	PlayedAt *string `json:"playedAt"`
-	// Stop clock: true while the game clock is ticking.
+	// Stop clock: true while the game clock is ticking. Comes back false once the source has gone quiet on a ticking clock: when carrying the clock on from its last reading would take it beyond the current period’s end by more than max(2 min, ¼ of the period length), it is treated as stopped.
 	Running *bool `json:"running"`
 	// Time of the most recent change to `running`.
 	RunningUpdatedAt *string `json:"runningUpdatedAt"`
@@ -467,7 +469,7 @@ type FixturePatchDurations struct {
 
 // Only the ScoreSide fields that changed.
 type ScoreSidePatch struct {
-	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Before the start, and for fixtures whose coverage was canceled, it is null.
+	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Before the start, and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current,omitempty"`
 	// Score when regulation time ended, if the source provides it.
 	NormalTime *float64 `json:"normalTime,omitempty"`
@@ -1599,6 +1601,8 @@ type InningsBalls struct {
 	BattingSide *Side `json:"battingSide"`
 	// The key this innings has under its batting side’s ScoreSide.innings, counted from that side’s first innings (inning1). The match’s second innings is therefore inning2 here but inning1 under the second side’s score. Null when no batting side is known. Available since 2026-12-01.
 	SideInning *PeriodKey `json:"sideInning"`
+	// True when this innings is a super over, the one-over decider each side bats after a limited-overs match ends level (a second one follows if that is level too). A super over’s runs stay out of ScoreSide.current, which keeps the score of regulation play. False on every ordinary innings. Since 2026-12-02.
+	SuperOver bool `json:"superOver"`
 	// Each over in sequence.
 	Overs []Over `json:"overs"`
 }
@@ -2254,6 +2258,8 @@ type ScorecardInnings struct {
 	BattingSide *Side `json:"battingSide"`
 	// The key this innings has under its batting side’s ScoreSide.innings, counted from that side’s first innings (inning1). Null when no batting side is known. Available since 2026-12-01.
 	SideInning *PeriodKey `json:"sideInning"`
+	// True when this innings is a super over, the one-over decider each side bats after a limited-overs match ends level (a second one follows if that is level too). A super over’s runs stay out of ScoreSide.current, which keeps the score of regulation play. False on every ordinary innings. Since 2026-12-02.
+	SuperOver bool `json:"superOver"`
 	// Team at bat in this innings.
 	BattingTeam *TeamRef `json:"battingTeam"`
 	// Team in the field in this innings.
@@ -2744,7 +2750,7 @@ type PlayerFixture struct {
 	Status Status `json:"status"`
 	// When the match starts: initially the planned time, swapped for the actual kick-off once our data source logs it (its live feed delivers this a few minutes after the start). Since 2026-11-30, should the source keep a planned time that is still to come while its clock has the first period going, the start of that period is served instead, live and once the match is over. Every endpoint and every WebSocket delta carries the same value.
 	StartTime *string `json:"startTime"`
-	// Same as on Fixture: when a finished match ended, as the source last changed it after the finish; null for any fixture not finished (until 2026-12-01 it could be the scheduled end). A cricket Test or other multi-day match is in the date lists for each day from startTime to endTime. Available since 2026-11-26.
+	// Same as on Fixture: when a finished match ended, from our own live record of the finish, else from the source’s last change when that sits within a believable match length after the start (cricket: the source’s own record); null for any fixture not finished and whenever the end is uncertain (until 2026-12-01 it could be the scheduled end). A cricket Test or other multi-day match is in the date lists for each day from startTime to endTime. Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
 	// Competition the fixture belongs to. Since 2026-11-29 a one-off event that the source runs without a league (tennis exhibitions such as "Exhibition Games" or "Match for Africa", category "Exhibition", and some minor regional football) comes with a league made from that event: an id, name, category and priority of its own, and image null. /v2/leagues/{id} returns its profile; seasons, standings and every other league endpoint give 404 for it, because the source keeps none. season and round stay null where the source has none. league is null only for a fixture that the source files under no competition at all.
 	League *LeagueRef `json:"league"`
@@ -3429,6 +3435,8 @@ type InningsChange struct {
 	BattingSide *Side `json:"battingSide"`
 	// This innings’ key under its batting side’s ScoreSide.innings (as InningsBalls.sideInning).
 	SideInning *PeriodKey `json:"sideInning"`
+	// Whether this innings is a super over, as InningsBalls.superOver on GET /v2/fixtures/{id}/points. Since 2026-12-02.
+	SuperOver bool `json:"superOver"`
 	// 0-based index, within all overs of the innings, at which `overs` begins. Retain your first `start` overs of this innings, discard the rest and append `overs`. Normally the over being bowled (a new ball in it) or the length of your list (a fresh over); 0 for an innings you have not stored yet.
 	Start int64 `json:"start"`
 	// Current number of overs in the innings (start + overs.length). If `start` is beyond the end of your list, you are out of sync: reload GET /v2/fixtures/{id}/points.
@@ -5162,7 +5170,7 @@ type OddsMarket struct {
 	Suspended bool `json:"suspended"`
 	// Selections in the bookmaker’s order: home ahead of away, with draw / "no goal" between them.
 	Choices []OddsChoice `json:"choices"`
-	// Who set the `winning` flags of its choices: `source` (the bookmaker’s own flags) or `computed` (settled on our side from the final result, since the bookmaker never sends flags for it — football Asian handicaps on half lines, judged on the regular-time score, and total cards when every card of the match was a yellow one shown to a player on the pitch and the incidents agree with the statistics). Null while nobody has settled it. Since 2026-11-12.
+	// Who set the `winning` flags of its choices: `source` (the bookmaker’s own flags) or `computed` (settled on our side from the final result, since the bookmaker never sends flags for it — in football, Asian handicaps judged on the regular-time score; total cards when every card of the match was a yellow one shown to a player on the pitch and the incidents agree with the statistics; and total corners, counted from the statistics’ corners for the whole match once it was decided in regular time. Only half lines on the whole match are settled this way). Null while nobody has settled it. Since 2026-11-12.
 	SettledBy *OddsSettledBy `json:"settledBy"`
 }
 
@@ -6121,6 +6129,8 @@ const (
 	FinishTypePenalties FinishType = "penalties"
 	// Settled by a golden set, in volleyball.
 	FinishTypeGoldenSet FinishType = "goldenSet"
+	// Cricket: the sides finished level and a super over decided it. The source still sends its ordinary “Ended” status code here; we tell from the innings that a super over was played. Since 2026-12-02.
+	FinishTypeSuperOver FinishType = "superOver"
 	// Result awarded with no match played.
 	FinishTypeWalkover FinishType = "walkover"
 	// A side withdrew partway through the match (tennis).

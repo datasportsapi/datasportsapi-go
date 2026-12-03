@@ -13,7 +13,7 @@ import (
 type services struct {
 	// Sports
 	Sports *SportsService
-	// Live scores: Fixtures that are in play right now. If you are building a live feature, the WebSocket is the better fit: it delivers the same objects and then pushes deltas.
+	// Live scores: Fixtures that are in play right now. If you are building a live feature, the WebSocket is the better fit: it delivers the same objects and then pushes deltas. How each sport's score and clock arrive on the board, and what every plan allows, are laid out on the [live scores API](https://datasportsapi.com/live-scores-api/) page.
 	Livescores *LivescoresService
 	// Fixtures: Look up fixtures by date, or fetch one match together with its detail sub-resources.
 	Fixtures *FixturesService
@@ -43,7 +43,7 @@ type services struct {
 	Venues *VenuesService
 	// Search: One query across teams, players, leagues, managers, referees, series, races, fixtures and venues. The quickest way to the ids every other endpoint asks for.
 	Search *SearchService
-	// Odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints are part of the Pro, Business and Enterprise plans, the live channel of Business and Enterprise. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+	// Odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 	Odds *OddsService
 	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 	Tracking *TrackingService
@@ -102,7 +102,7 @@ func (s *SportsService) Coverage(ctx context.Context) (*SportsCoverageResponse, 
 	return out, nil
 }
 
-// LivescoresService groups the Live scores endpoints. Fixtures that are in play right now. If you are building a live feature, the WebSocket is the better fit: it delivers the same objects and then pushes deltas.
+// LivescoresService groups the Live scores endpoints. Fixtures that are in play right now. If you are building a live feature, the WebSocket is the better fit: it delivers the same objects and then pushes deltas. How each sport's score and clock arrive on the board, and what every plan allows, are laid out on the [live scores API](https://datasportsapi.com/live-scores-api/) page.
 type LivescoresService struct{ c *Client }
 
 // List calls GET /v2/livescores: Live scores.
@@ -1732,6 +1732,19 @@ func (s *LeaguesService) Draft(ctx context.Context, id int64, params *LeaguesDra
 	return out, nil
 }
 
+// DraftInfo calls GET /v2/leagues/{id}/draft/info: Draft overview.
+//
+// Plans: free, starter, pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/leagues/draft-info/
+func (s *LeaguesService) DraftInfo(ctx context.Context, id int64, params *LeaguesDraftInfoParams) (*LeaguesDraftInfoResponse, error) {
+	out := new(LeaguesDraftInfoResponse)
+	if err := s.c.do(ctx, "GET", "/v2/leagues/"+strconv.FormatInt(id, 10)+"/draft/info", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Transfers calls GET /v2/leagues/{id}/transfers: League transfers.
 //
 // Plans: free, starter, pro, business, enterprise.
@@ -2169,6 +2182,19 @@ type CategoriesService struct{ c *Client }
 func (s *CategoriesService) List(ctx context.Context, params *CategoriesListParams) (*CategoriesListResponse, error) {
 	out := new(CategoriesListResponse)
 	if err := s.c.do(ctx, "GET", "/v2/categories", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Calendar calls GET /v2/calendar: Tennis tour calendar.
+//
+// Plans: free, starter, pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/discovery/categories-calendar/
+func (s *CategoriesService) Calendar(ctx context.Context, params *CategoriesCalendarParams) (*CategoriesCalendarResponse, error) {
+	out := new(CategoriesCalendarResponse)
+	if err := s.c.do(ctx, "GET", "/v2/calendar", params.query(), nil, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -2644,7 +2670,7 @@ func (s *SearchService) QueryPages(ctx context.Context, params *SearchQueryParam
 	}
 }
 
-// OddsService groups the Odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints are part of the Pro, Business and Enterprise plans, the live channel of Business and Enterprise. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+// OddsService groups the Odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 type OddsService struct{ c *Client }
 
 // List calls GET /v2/odds: Odds by day.
@@ -3666,6 +3692,21 @@ func (p *LeaguesDraftParams) query() url.Values {
 	return q
 }
 
+// LeaguesDraftInfoParams holds the query parameters of DraftInfo (GET /v2/leagues/{id}/draft/info). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type LeaguesDraftInfoParams struct {
+	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	Season int64
+}
+
+func (p *LeaguesDraftInfoParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("season", strconv.FormatInt(p.Season, 10))
+	return q
+}
+
 // LeaguesTransfersParams holds the query parameters of Transfers (GET /v2/leagues/{id}/transfers). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesTransfersParams struct {
 	// page number from 0 to 50 (defaults to 0, the most recent moves). Default: 0.
@@ -4046,6 +4087,24 @@ func (p *CategoriesListParams) query() url.Values {
 		return q
 	}
 	q.Set("sport", p.Sport)
+	return q
+}
+
+// CategoriesCalendarParams holds the query parameters of Calendar (GET /v2/calendar). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type CategoriesCalendarParams struct {
+	// tennis category id, as listed by /v2/categories?sport=tennis (ATP, WTA, Challenger, ITF, …). Required.
+	Category int64
+	// month in YYYY-MM format, at most next year; a month older than your plan’s history window counts as history. Required.
+	Month string
+}
+
+func (p *CategoriesCalendarParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("category", strconv.FormatInt(p.Category, 10))
+	q.Set("month", p.Month)
 	return q
 }
 

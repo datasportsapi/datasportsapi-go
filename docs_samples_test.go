@@ -1000,6 +1000,16 @@ func _() {
 	_, _ = res, err
 }
 
+// leagues.draftInfo
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var season int64
+	res, err := client.Leagues.DraftInfo(ctx, id, &datasportsapi.LeaguesDraftInfoParams{Season: season})
+	_, _ = res, err
+}
+
 // leagues.transfers
 func _() {
 	ctx := context.Background()
@@ -1213,6 +1223,16 @@ func _() {
 	client := datasportsapi.NewClient()
 	var sport string
 	res, err := client.Categories.List(ctx, &datasportsapi.CategoriesListParams{Sport: sport})
+	_, _ = res, err
+}
+
+// categories.calendar
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var category int64
+	var month string
+	res, err := client.Categories.Calendar(ctx, &datasportsapi.CategoriesCalendarParams{Category: category, Month: month})
 	_, _ = res, err
 }
 

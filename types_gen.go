@@ -132,6 +132,8 @@ type Fixture struct {
 	FinalResultOnly bool `json:"finalResultOnly"`
 	// `true` when the result was awarded rather than played — a forfeit, or a ruling by a disciplinary body or federation. The score is then the awarded one (usually 3–0, or whatever the score was when an abandoned match was allowed to stand), and `status` shows finished just as for a played match. `false` for a result decided on the field and for a fixture still to finish. Fixtures stored before 2026-11-18 carry null until they are fetched again (finished fixtures keep their stored copy). Available since 2026-11-18.
 	Awarded *bool `json:"awarded"`
+	// `true` when the score and the events are typed in by the source’s volunteer editors rather than delivered by an official data feed; the source’s own match page then credits a user with the edits and does not call the result official. Expect it in amateur and regional leagues and in national leagues for which the source has no feed. A score kept like this may arrive late, leap forward or be revised afterwards, and status, clock and events move only as the editors enter them. `false` for fixtures the source covers the regular way. Null if the flag is missing from the source’s answer (certain lists, such as head-to-head and a team’s season fixtures) and on fixtures stored before 2026-12-03 and not read again since. It never changes during a match, so WebSocket deltas do not carry it. Available since 2026-12-03.
+	Unofficial *bool `json:"unofficial"`
 	// Sports played in sets or rounds: the length of every finished period (available since 2026-11-04). Null for sports the source does not time by period (football, basketball, …) and until the first period is over. Delivered live via WebSocket deltas.
 	Durations *Durations `json:"durations"`
 	// Whether the source names this competition's visitors first, the "Away @ Home" style of the North American leagues (NFL, NBA, NCAA, NHL, AHL and some baseball leagues): true there, false where the home side comes first. Handy for ordering the two sides the way local fans read them; the tracker widget follows it. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
@@ -920,7 +922,7 @@ const (
 
 // A single slot on a team’s depth chart and the player who fills it. Someone who holds two slots shows up twice — a top-line centre frequently skates on a power-play unit as well. Available since 2026-11-23.
 type DepthChartEntry struct {
-	// The slot: a wing or centre of a forward line, one side of a defence pair, a goaltender, or a power-play unit.
+	// The slot. Ice hockey: a wing or centre of a forward line, one side of a defence pair, a goaltender, or a power-play unit; baseball: a place in the rotation, the bullpen, the closer or a fielding position; basketball: one of the five positions.
 	Position DepthChartPosition `json:"position"`
 	// Which line, pair or goalie rank the slot belongs to, counting from 1 for the first; for a power-play unit, the player’s place within that unit (1–5).
 	Depth int64 `json:"depth"`
@@ -1024,6 +1026,8 @@ type LineupPlayer struct {
 	Substitute bool `json:"substitute"`
 	// True for the team captain.
 	Captain bool `json:"captain"`
+	// Basketball: true for the players on the floor at this moment (five per side during play) and false for everyone else, going by the most recent lineup the source supplied. Lineups are re-read about every 20 seconds while a game is on, so a substitution can lag by that much; once the game is over it marks the five who finished it. Null in sports the source does not send it for (every one seen so far besides basketball) and on lineups stored before 2026-12-03 until they are refreshed. WebSocket lineups frames carry it too. Available since 2026-12-03.
+	InPlay *bool `json:"inPlay"`
 	// Height, copied over from the profile at GET /v2/players/{id}; null if the source has no value. Available since 2026-11-06. Unit: cm.
 	HeightCm *int64 `json:"heightCm"`
 	// Birth date from the player’s profile; null if unknown. Available since 2026-11-06.
@@ -1657,6 +1661,8 @@ type Ball struct {
 type CricketShot struct {
 	// Field sector of the shot; null if the source provides only an angle.
 	Zone *CricketShotZone `json:"zone"`
+	// The stroke the source’s wagon wheel gives as the name of the sector ("hook", "glance", "pull", "coverDrive" …). Each sector has exactly one, so it always agrees with `zone`: it records where the ball went, not a judgement of how it was hit. Null whenever `zone` is. Available since 2026-12-03.
+	ShotType *CricketShotType `json:"shotType"`
 	// Shot direction in degrees in the source’s reference frame, seen from a right-handed batter: 0 ≈ square leg, 90 ≈ right behind the keeper, 180 ≈ point, 270 ≈ straight back down the pitch. Unit: degrees.
 	Angle *int64 `json:"angle"`
 	// How far the ball went, on a 1–5 scale set by the source: 1–2 near the bat (say, back to the bowler or edged to the keeper), 3 the ring, 4 the deep, 5 the boundary — every four and six. We inferred these bands from the data on 2026-11-04; the source does not document them.
@@ -2425,6 +2431,8 @@ type StandingsRow struct {
 	ScoreDifference *float64 `json:"scoreDifference"`
 	// Points in the table; null for tables ordered by win percentage (NBA). Cricket points are exact, fractional bonus points included (a first-class table can read 19.95; since 2026-11-23).
 	Points *float64 `json:"points"`
+	// Cricket: the points as a whole number, the way the source’s table prints them (Sheffield Shield: 21 where `points` reads 21.38, since `points` keeps the fractional bonus points). Null in every other sport, where `points` already matches what the table prints, and, until their next refresh, on rows we stored before 2026-12-03. Available since 2026-12-03.
+	DisplayPoints *float64 `json:"displayPoints"`
 	// Basketball, baseball and American football: proportion of games won, from 0 to 1, calculated the league’s way (in the NFL a tie is worth half a win). Unit: ratio.
 	WinPercentage *float64 `json:"winPercentage"`
 	// Volleyball: rally points the team has won over its matches, next to `scoresFor`, which counts sets. Null outside volleyball, or when the source omits it. Available since 2026-11-25.
@@ -2619,6 +2627,30 @@ type DraftRound struct {
 	Picks []DraftPick `json:"picks"`
 	// Clubs that hold no pick in this round because they traded or forfeited it.
 	TeamsWithoutPick []TeamRef `json:"teamsWithoutPick"`
+}
+
+// A single draft held by a league: the year, the rounds, how far it has got and when it ran.
+type DraftEdition struct {
+	// Year of the draft, which is the `year` parameter of GET /v2/leagues/{id}/draft.
+	Year int64 `json:"year"`
+	// The round numbers it has (NBA [1, 2], NFL [1 … 7]); each is a `round` of GET /v2/leagues/{id}/draft?year={year}&round={n}, and between them they cover the entire draft.
+	Rounds []int64 `json:"rounds"`
+	// How far the draft has got; null if the source does not state it.
+	Status *DraftStatus `json:"status"`
+	// Whether the lottery that orders the first picks has already been held; null if the source does not state it.
+	LotteryComplete *bool `json:"lotteryComplete"`
+	// The draft’s opening day, UTC.
+	StartDate *string `json:"startDate"`
+	// The draft’s closing day, UTC.
+	EndDate *string `json:"endDate"`
+}
+
+// The draft behind a league season, as returned by GET /v2/leagues/{id}/draft/info: which one it is and its rounds, so reading the full draft takes one GET /v2/leagues/{id}/draft per round. Available since 2026-12-03.
+type DraftInfo struct {
+	// True for a league that orders its first picks by lottery (NBA), false for one that does not (NFL); null if the source does not state it.
+	HasLottery *bool `json:"hasLottery"`
+	// The draft that supplied this season’s rookies, as the source attaches it to the season (for the NBA’s 2026/27 season, its 2026 draft); null if the source attaches none.
+	PreviousDraft *DraftEdition `json:"previousDraft"`
 }
 
 // A single selection in a draft (since 2026-11-09).
@@ -2868,6 +2900,8 @@ type PlayerFixture struct {
 	FinalResultOnly bool `json:"finalResultOnly"`
 	// `true` when the result was awarded rather than played — a forfeit, or a ruling by a disciplinary body or federation. The score is then the awarded one (usually 3–0, or whatever the score was when an abandoned match was allowed to stand), and `status` shows finished just as for a played match. `false` for a result decided on the field and for a fixture still to finish. Fixtures stored before 2026-11-18 carry null until they are fetched again (finished fixtures keep their stored copy). Available since 2026-11-18.
 	Awarded *bool `json:"awarded"`
+	// `true` when the source’s volunteer editors key in the score and events by hand instead of an official data feed providing them (the source’s page marks the result as unofficial); found in amateur and regional leagues and in national leagues without a feed. The score can then come late, jump or be corrected later, with status, clock and events following the editors’ input. `false` for regular coverage; null where the source’s answer leaves it out (some lists, head-to-head and a team’s season among them) and on fixtures we stored before 2026-12-03 and have not fetched again. Fixed for the life of a fixture, so it never appears in WebSocket deltas. Available since 2026-12-03.
+	Unofficial *bool `json:"unofficial"`
 	// Sports played in sets or rounds: the length of every finished period (since 2026-11-04). Null for sports our data source does not time by period (football, basketball, …) and until the first period is over. Delivered live through WebSocket deltas.
 	Durations *Durations `json:"durations"`
 	// true where the source lists the visitors first ("Away @ Home": NFL, NBA, NCAA, NHL, AHL and some baseball leagues), false where home leads. Null on fixtures saved before 2026-11-26 until they are fetched again. Available since 2026-11-26.
@@ -3491,6 +3525,10 @@ type LeagueDetail struct {
 	Surface *Surface `json:"surface"`
 	// Tennis only: the most sets a match can run to, 3 or 5; null in other sports. Available since 2026-11-20.
 	BestOf *int64 `json:"bestOf"`
+	// Tennis only: how many ranking points the tournament’s champion receives, as the source lists them, which places the event in the hierarchy at a glance (2000 for a Grand Slam, 1000 for a Masters 1000, then 500 and 250, fewer still at Challenger and ITF level). Null when the source gives no figure and in all other sports. Available since 2026-12-03.
+	TennisPoints *int64 `json:"tennisPoints"`
+	// The family of competitions the source places this one in, in the source’s wording ("Grand Slam" on each of the four tennis majors, both the men’s and the women’s draw); null when it is filed under none. Meant for display, not as an identifier. Available since 2026-12-03.
+	GroupLabel *string `json:"groupLabel"`
 	// Who chairs or presides over the organisation, where the source names someone (UFC: "Dana White"); null otherwise. Available since 2026-11-23.
 	Chairman *string `json:"chairman"`
 	// Who owns the organisation, where the source names an owner (UFC: "TKO Group Holdings"); null otherwise. Available since 2026-11-23.
@@ -4968,6 +5006,22 @@ type RaceCalendarDay struct {
 	Date string `json:"date"`
 	// Ids of the races holding a session on that day; each resolves on GET /v2/races/{id}.
 	RaceIDs []int64 `json:"raceIds"`
+}
+
+// A tournament in the month calendar of a tennis tour (GET /v2/calendar). Available since 2026-12-03.
+type CalendarTournament struct {
+	// The tournament, resolvable on /v2/leagues/{id}. Doubles draws are leagues of their own ("Brisbane, Doubles") and appear next to the singles draw; category and country are those of the tour, as /v2/categories gives them.
+	League LeagueRef `json:"league"`
+	// The edition this row stands for, frequently one the league’s /v2/leagues/{id}/seasons has not listed yet (the coming year’s); null if the source names no edition.
+	Season *Season `json:"season"`
+	// The tournament’s opening day on the source’s schedule, UTC.
+	StartDate *string `json:"startDate"`
+	// Its scheduled closing day, UTC.
+	EndDate *string `json:"endDate"`
+	// Court surface; null if the source does not state it.
+	Surface *Surface `json:"surface"`
+	// Ranking points awarded to the champion, which shows the event’s level (a Grand Slam gives 2000, an ATP 250 gives 250); null if the source lists none.
+	TennisPoints *int64 `json:"tennisPoints"`
 }
 
 // A ban a player is serving in one competition.
@@ -7065,6 +7119,36 @@ const (
 	CricketShotZoneOther CricketShotZone = "other"
 )
 
+// Cricket: the stroke after which the source names a wagon-wheel sector, one per sector.
+type CricketShotType string
+
+const (
+	// Hook, the name of the squareLeg sector.
+	CricketShotTypeHook CricketShotType = "hook"
+	// Leg glance, the name of the fineLeg sector.
+	CricketShotTypeLegGlance CricketShotType = "legGlance"
+	// Glance, the name of the behindWicket sector.
+	CricketShotTypeGlance CricketShotType = "glance"
+	// Late cut, the name of the thirdMan sector.
+	CricketShotTypeLateCut CricketShotType = "lateCut"
+	// Square cut, the name of the point sector.
+	CricketShotTypeSquareCut CricketShotType = "squareCut"
+	// Cut, the name of the coverPoint sector.
+	CricketShotTypeCut CricketShotType = "cut"
+	// Cover drive, the name of the cover sector.
+	CricketShotTypeCoverDrive CricketShotType = "coverDrive"
+	// Off drive, the name of the longOff sector.
+	CricketShotTypeOffDrive CricketShotType = "offDrive"
+	// Straight drive, the name of the straight sector.
+	CricketShotTypeStraightDrive CricketShotType = "straightDrive"
+	// On drive, the name of the longOn sector.
+	CricketShotTypeOnDrive CricketShotType = "onDrive"
+	// Pull, the name of the midWicket sector.
+	CricketShotTypePull CricketShotType = "pull"
+	// A code without a mapping yet (we log the source’s code); `angle` still gives the direction.
+	CricketShotTypeOther CricketShotType = "other"
+)
+
 // Where a baseball umpire is stationed.
 type UmpirePosition string
 
@@ -7293,13 +7377,13 @@ const (
 	InjuryStatusOther InjuryStatus = "other"
 )
 
-// The slot a player holds on a team’s depth chart: in ice hockey a place on a forward line, a defence pair, the goalie order or a power-play unit; in baseball (since 2026-11-23) the rotation, the bullpen, the closer or a fielding position.
+// The slot a player holds on a team’s depth chart: in ice hockey a place on a forward line, a defence pair, the goalie order or a power-play unit; in baseball (since 2026-11-23) the rotation, the bullpen, the closer or a fielding position; in basketball (since 2026-12-03) one of the five positions.
 type DepthChartPosition string
 
 const (
 	// Ice hockey: left winger of forward line number `depth` (1 is the top line).
 	DepthChartPositionLeftWing DepthChartPosition = "leftWing"
-	// Ice hockey: centre of forward line number `depth`.
+	// Ice hockey: centre of forward line number `depth`. Basketball: a center; the starter at `depth` 1, backups below.
 	DepthChartPositionCenter DepthChartPosition = "center"
 	// Ice hockey: right winger of forward line number `depth`.
 	DepthChartPositionRightWing DepthChartPosition = "rightWing"
@@ -7337,6 +7421,14 @@ const (
 	DepthChartPositionRightField DepthChartPosition = "rightField"
 	// Baseball: a designated hitter; the everyday player at `depth` 1, backups below.
 	DepthChartPositionDesignatedHitter DepthChartPosition = "designatedHitter"
+	// Basketball: a point guard; the starter at `depth` 1, backups below.
+	DepthChartPositionPointGuard DepthChartPosition = "pointGuard"
+	// Basketball: a shooting guard; the starter at `depth` 1, backups below.
+	DepthChartPositionShootingGuard DepthChartPosition = "shootingGuard"
+	// Basketball: a small forward; the starter at `depth` 1, backups below.
+	DepthChartPositionSmallForward DepthChartPosition = "smallForward"
+	// Basketball: a power forward; the starter at `depth` 1, backups below.
+	DepthChartPositionPowerForward DepthChartPosition = "powerForward"
 	// A slot without a mapping yet; we log the source’s code.
 	DepthChartPositionOther DepthChartPosition = "other"
 )
@@ -7557,6 +7649,16 @@ const (
 	SeasonStatsTypePlayoffs SeasonStatsType = "playoffs"
 	// Tennis: the main draw of a tournament, qualifying left out. Available since 2026-11-22.
 	SeasonStatsTypeMainDraw SeasonStatsType = "mainDraw"
+)
+
+// How far a draft has got.
+type DraftStatus string
+
+const (
+	// Finished: every round has been picked.
+	DraftStatusClosed DraftStatus = "closed"
+	// A state we have not met yet (we log the source’s word), such as a draft still ahead or in progress.
+	DraftStatusOther DraftStatus = "other"
 )
 
 // The proposition a betting market offers prices on.
@@ -9990,6 +10092,19 @@ type LeaguesDraftResponse struct {
 	Meta *LeaguesDraftMeta `json:"meta,omitempty"`
 }
 
+// season
+type LeaguesDraftInfoMeta struct {
+	Season *int64 `json:"season,omitempty"`
+}
+
+// LeaguesDraftInfoResponse is the envelope GET /v2/leagues/{id}/draft/info answers with.
+type LeaguesDraftInfoResponse struct {
+	// Data is the answer itself.
+	Data DraftInfo `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *LeaguesDraftInfoMeta `json:"meta,omitempty"`
+}
+
 // league, page, count, hasNextPage; historyFrom when your plan's window left older moves out
 type LeaguesTransfersMeta struct {
 	League      *int64 `json:"league,omitempty"`
@@ -10301,6 +10416,21 @@ type CategoriesListResponse struct {
 	Data []Category `json:"data"`
 	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
 	Meta *CategoriesListMeta `json:"meta,omitempty"`
+}
+
+// category, month, count
+type CategoriesCalendarMeta struct {
+	Category *int64  `json:"category,omitempty"`
+	Month    *string `json:"month,omitempty"`
+	Count    *int64  `json:"count,omitempty"`
+}
+
+// CategoriesCalendarResponse is the envelope GET /v2/calendar answers with.
+type CategoriesCalendarResponse struct {
+	// Data is the answer itself.
+	Data []CalendarTournament `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *CategoriesCalendarMeta `json:"meta,omitempty"`
 }
 
 // for a category query, category and count; for a sport + country query, sport, country, categoryIds (the country’s categories), count and complete (false if at least one category’s list was temporarily unavailable — try again shortly)

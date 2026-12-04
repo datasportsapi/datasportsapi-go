@@ -78,7 +78,7 @@ func TestHeadersQueryAndDecoding(t *testing.T) {
 	if got.Header.Get("Accept") != "application/json" {
 		t.Errorf("Accept = %q", got.Header.Get("Accept"))
 	}
-	if got.Header.Get("User-Agent") != "datasportsapi-go/"+Version || Version != "0.2.8" {
+	if got.Header.Get("User-Agent") != "datasportsapi-go/"+Version || Version != "0.2.9" {
 		t.Errorf("User-Agent = %q", got.Header.Get("User-Agent"))
 	}
 	if got.Header.Get("Content-Type") != "" {
@@ -206,8 +206,8 @@ func TestPathEncoding(t *testing.T) {
 }
 
 func TestErrorsAndSentinels(t *testing.T) {
-	all := []error{ErrBadRequest, ErrUnauthorized, ErrForbidden, ErrNotFound, ErrTooManyRequests, ErrInternal, ErrUnavailable}
-	statuses := []int{400, 401, 403, 404, 429, 500, 503}
+	all := []error{ErrBadRequest, ErrUnauthorized, ErrPaymentRequired, ErrForbidden, ErrNotFound, ErrTooManyRequests, ErrInternal, ErrUnavailable}
+	statuses := []int{400, 401, 402, 403, 404, 429, 500, 503}
 	for i, status := range statuses {
 		tc := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", "7")
@@ -299,6 +299,23 @@ func TestNoRetryOnQuotaExceeded(t *testing.T) {
 	_, err := tc.Sports.List(bg)
 	if !errors.Is(err, ErrTooManyRequests) || hits.Load() != 1 || len(tc.recordedWaits()) != 0 {
 		t.Errorf("err %v after %d attempts", err, hits.Load())
+	}
+}
+
+func TestNoRetryOnFreeTrialEnded(t *testing.T) {
+	var hits atomic.Int32
+	tc := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "0")
+		writeJSON(w, 402, map[string]any{"error": map[string]any{"code": "free_trial_ended", "message": "Your free trial ended", "upgradeUrl": "https://datasportsapi.com/pricing/"}})
+	}, WithMaxRetries(5))
+	_, err := tc.Sports.List(bg)
+	if !errors.Is(err, ErrPaymentRequired) || hits.Load() != 1 || len(tc.recordedWaits()) != 0 {
+		t.Fatalf("err %v after %d attempts", err, hits.Load())
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "free_trial_ended" || apiErr.UpgradeURL != "https://datasportsapi.com/pricing/" {
+		t.Errorf("err = %+v", apiErr)
 	}
 }
 

@@ -14,6 +14,8 @@ var (
 	ErrBadRequest = errors.New("datasportsapi: " + http.StatusText(400))
 	// ErrUnauthorized matches an *APIError with status 401.
 	ErrUnauthorized = errors.New("datasportsapi: " + http.StatusText(401))
+	// ErrPaymentRequired matches an *APIError with status 402.
+	ErrPaymentRequired = errors.New("datasportsapi: " + http.StatusText(402))
 	// ErrForbidden matches an *APIError with status 403.
 	ErrForbidden = errors.New("datasportsapi: " + http.StatusText(403))
 	// ErrNotFound matches an *APIError with status 404.
@@ -30,6 +32,7 @@ var (
 var sentinelByStatus = map[int]error{
 	400: ErrBadRequest,
 	401: ErrUnauthorized,
+	402: ErrPaymentRequired,
 	403: ErrForbidden,
 	404: ErrNotFound,
 	429: ErrTooManyRequests,

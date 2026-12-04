@@ -11,8 +11,8 @@ go get github.com/datasportsapi/datasportsapi-go
 
 ## Your key
 
-Create a key in your dashboard ([free plan](https://datasportsapi.com/signup/), no
-card). The client reads it from `DATASPORTSAPI_API_KEY`, or you hand it over in code:
+Create a key in your dashboard ([3-day free trial](https://datasportsapi.com/signup/),
+no card). The client reads it from `DATASPORTSAPI_API_KEY`, or you hand it over in code:
 
 ```go
 client := datasportsapi.NewClient() // reads DATASPORTSAPI_API_KEY
@@ -68,6 +68,7 @@ if errors.As(err, &apiErr) {
 |---|---|
 | 400 | `ErrBadRequest` |
 | 401 | `ErrUnauthorized` |
+| 402 | `ErrPaymentRequired` (`free_trial_ended`: the free trial is over; `UpgradeURL` set) |
 | 403 | `ErrForbidden` |
 | 404 | `ErrNotFound` |
 | 429 | `ErrTooManyRequests` |
@@ -84,7 +85,7 @@ Two answers are worth a second try: `429` with the code `rate_limited`, and
 `503`. The client waits for the `Retry-After` they carry (1 s, 2 s, 4 s … up to
 8 s when there is none) and tries again, two more times by default. A
 `Retry-After` above 60 seconds is not waited out: you get the error at once. A
-`429 quota_exceeded` is never retried, since a daily quota does not refill in
+`429 quota_exceeded` is never retried, since a quota does not refill in
 seconds.
 
 ```go
@@ -148,8 +149,8 @@ and `Value`, the frame decoded into its struct (`*WsSnapshot`, `*WsDelta`,
 `Fixtures` works for `livescores`, `sport:*`, `league:*`, `team:*` and
 `fixture:*`; other channels (odds, tracking, races) keep no state, so read their
 frames directly. The stream ends on `Close`, when `ctx` ends, or on a fatal close
-(1008 without "reconnect" in the reason, 1013, or a refused ticket); `Err` says
-which.
+(1008 without "reconnect" in the reason, 1013, or a ticket refused for good, such
+as `ErrPaymentRequired` once the free trial is over); `Err` says which.
 
 ## Security
 

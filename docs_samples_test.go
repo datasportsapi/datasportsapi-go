@@ -193,6 +193,24 @@ func _() {
 	_, _ = res, err
 }
 
+// fixtures.winProbability
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Fixtures.WinProbability(ctx, id)
+	_, _ = res, err
+}
+
+// fixtures.winProbabilitySource
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Fixtures.WinProbabilitySource(ctx, id)
+	_, _ = res, err
+}
+
 // fixtures.shotmap
 func _() {
 	ctx := context.Background()

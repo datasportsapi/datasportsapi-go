@@ -23,6 +23,7 @@ type fakeStream struct {
 	mu           sync.Mutex
 	tickets      int
 	ticketStatus int
+	ticketURL    string // when set, the socket URL every ticket answer carries
 	last         *srvConn
 }
 
@@ -48,7 +49,14 @@ func newFakeStream(t *testing.T, tls bool) *fakeStream {
 			status := fs.ticketStatus
 			fs.tickets++
 			n := fs.tickets
+			ticketURL := fs.ticketURL
 			fs.mu.Unlock()
+			if status == http.StatusPaymentRequired {
+				writeJSON(w, status, map[string]any{"error": map[string]any{
+					"code": "free_trial_ended", "message": "Your free trial ended", "upgradeUrl": "https://datasportsapi.com/pricing/",
+				}})
+				return
+			}
 			if status != 0 {
 				writeJSON(w, status, apiErrBody("refused", "no ticket"))
 				return
@@ -57,8 +65,11 @@ func newFakeStream(t *testing.T, tls bool) *fakeStream {
 			if tls {
 				scheme = "wss"
 			}
+			if ticketURL == "" {
+				ticketURL = scheme + "://" + r.Host + "/ws"
+			}
 			writeJSON(w, 200, map[string]any{"data": map[string]any{
-				"ticket": fmt.Sprintf("t%d", n), "url": scheme + "://" + r.Host + "/ws", "expiresInSeconds": 30,
+				"ticket": fmt.Sprintf("t%d", n), "url": ticketURL, "expiresInSeconds": 30,
 			}})
 		case "/ws":
 			if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") || r.Header.Get("Sec-WebSocket-Version") != "13" {
@@ -485,6 +496,61 @@ func TestStreamTicketErrors(t *testing.T) {
 	waitEnd(t, s)
 	if !errors.Is(s.Err(), ErrUnauthorized) {
 		t.Errorf("Err = %v", s.Err())
+	}
+}
+
+func TestStreamTicket402AfterTrialIsFatal(t *testing.T) {
+	fs := newFakeStream(t, false)
+	fs.ticketStatus = 402
+	if _, err := fs.client(WithMaxRetries(3)).Stream(bg, []string{"livescores"}, nil); !errors.Is(err, ErrPaymentRequired) || fs.ticketCount() != 1 {
+		t.Errorf("first ticket 402: %v after %d tickets", err, fs.ticketCount())
+	}
+
+	// The stream runs, the socket drops, and the trial ends meanwhile: the new
+	// ticket's 402 ends the stream at once instead of a reconnect with backoff.
+	fs = newFakeStream(t, false)
+	s, err := fs.client(WithMaxRetries(3)).Stream(bg, []string{"livescores"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := fs.accept()
+	sc.send(welcome(false, 30000))
+	sc.recv()
+	fs.mu.Lock()
+	fs.ticketStatus = 402
+	fs.mu.Unlock()
+	_ = sc.ws.close() // no close frame: 1006
+	waitEnd(t, s)
+	var apiErr *APIError
+	if !errors.Is(s.Err(), ErrPaymentRequired) || !errors.As(s.Err(), &apiErr) || apiErr.Code != "free_trial_ended" || apiErr.UpgradeURL == "" {
+		t.Fatalf("Err = %v", s.Err())
+	}
+	time.Sleep(100 * time.Millisecond) // many backoff periods (5 ms): no ticket may follow
+	if n := fs.ticketCount(); n != 2 {
+		t.Errorf("%d tickets minted, want 2", n)
+	}
+}
+
+func TestStreamUnusableTicketURLOnReconnectIsFatal(t *testing.T) {
+	fs := newFakeStream(t, false)
+	s, err := fs.client().Stream(bg, []string{"livescores"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := fs.accept()
+	sc.send(welcome(false, 30000))
+	sc.recv()
+	fs.mu.Lock()
+	fs.ticketURL = "http://evil.example/ws"
+	fs.mu.Unlock()
+	_ = sc.ws.close()
+	waitEnd(t, s)
+	if s.Err() == nil || !strings.Contains(s.Err().Error(), "not wss") {
+		t.Fatalf("Err = %v", s.Err())
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := fs.ticketCount(); n != 2 {
+		t.Errorf("%d tickets minted, want 2", n)
 	}
 }
 

@@ -89,7 +89,9 @@ func channelKind(ch string) int {
 
 // Stream opens the live stream (Business plan and up) and subscribes to channels
 // (livescores, sport:football, fixture:237609, …). It returns once the socket is
-// open; ticket errors (401, 403) and a failed first connection are returned here.
+// open; a refused ticket or a failed first connection is returned here. Later on, a
+// ticket refused with 400, 401, 402, 403 or 404 (ErrPaymentRequired once the free
+// trial is over) or an unusable ticket answer ends the stream instead of a reconnect.
 // The stream ends when Close is called, when ctx ends, or on a fatal error (Err).
 func (c *Client) Stream(ctx context.Context, channels []string, opts *StreamOptions) (*Stream, error) {
 	if c.initErr != nil {
@@ -116,7 +118,7 @@ func (c *Client) Stream(ctx context.Context, channels []string, opts *StreamOpti
 	for _, ch := range channels {
 		s.addSub(ch)
 	}
-	conn, err := s.connect()
+	conn, _, err := s.connect()
 	if err != nil {
 		cancel()
 		return nil, err
@@ -132,7 +134,7 @@ func (s *Stream) Frames() <-chan Frame { return s.frames }
 
 // Err returns the error that ended the stream: nil after Close, the context's
 // error when ctx ended, else the fatal error (a *CloseError for 1008 or 1013, an
-// *APIError when a new ticket was refused).
+// *APIError when a new ticket was refused, or the reason a ticket answer was unusable).
 func (s *Stream) Err() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,16 +259,33 @@ func (s *Stream) send(conn *wsConn, v any) error {
 }
 
 // connect mints a ticket through the normal request path and opens the socket.
-func (s *Stream) connect() (*wsConn, error) {
+// fatal reports an answer no retry can change: a refused ticket (fatalTicket) or a
+// ticket whose stream URL the client will not open.
+func (s *Stream) connect() (conn *wsConn, fatal bool, err error) {
 	var t StreamTicketResponse
 	if err := s.c.do(s.ctx, http.MethodPost, "/v2/stream/ticket", nil, nil, &t); err != nil {
-		return nil, err
+		return nil, fatalTicket(err), err
 	}
 	u, err := s.c.streamURL(t.Data.Ticket, t.Data.URL)
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
-	return dialWS(s.ctx, u, s.c.tlsConfig(), s.c.wsMaxFrame, s.c.timeout)
+	conn, err = dialWS(s.ctx, u, s.c.tlsConfig(), s.c.wsMaxFrame, s.c.timeout)
+	return conn, false, err
+}
+
+// fatalTicket reports a ticket refusal that a new attempt cannot change: a bad
+// request, a revoked key, an ended free trial, a plan without the stream, a wrong route.
+func fatalTicket(err error) bool {
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	switch apiErr.Status {
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusNotFound:
+		return true
+	}
+	return false
 }
 
 // streamURL checks the socket URL a ticket came with and adds ?ticket= when it lacks one.
@@ -359,7 +378,7 @@ func (s *Stream) run(conn *wsConn) {
 			if sleepCtx(s.ctx, delay) != nil {
 				return
 			}
-			c, err := s.connect()
+			c, fatal, err := s.connect()
 			if err == nil {
 				conn = c
 				break
@@ -367,8 +386,7 @@ func (s *Stream) run(conn *wsConn) {
 			if s.ctx.Err() != nil {
 				return
 			}
-			var apiErr *APIError
-			if errors.As(err, &apiErr) && (apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusForbidden) {
+			if fatal {
 				s.fail(err)
 				return
 			}

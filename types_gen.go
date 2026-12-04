@@ -8789,7 +8789,7 @@ type ErrorError struct {
 	Message string `json:"message"`
 	// history_not_in_plan only: the first day your plan can read.
 	HistoryFrom *string `json:"historyFrom,omitempty"`
-	// rate_limited and quota_exceeded only: the address of the pricing page.
+	// free_trial_ended, rate_limited and quota_exceeded only: the address of the pricing page.
 	UpgradeURL *string `json:"upgradeUrl,omitempty"`
 }
 

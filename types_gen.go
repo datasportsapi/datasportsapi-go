@@ -217,6 +217,8 @@ type Status struct {
 	Period *PeriodKey `json:"period"`
 	// The way the result was reached. Only set when `type` is finished; null otherwise.
 	Finish *FinishType `json:"finish"`
+	// The source’s own explanation of why the match is in its current state, as free English text — “Frozen pitch” on a postponed match, say. Fit for display, never for branching. Null when the source offers none (the usual case), when a status change arrives without one, and on fixtures stored before 2026-12-04 until they are next refreshed. Available since 2026-12-04.
+	Reason *string `json:"reason"`
 }
 
 // Score of one team.
@@ -359,7 +361,7 @@ type FightCard struct {
 
 // Contents of `changes` in a WebSocket delta: a partial Fixture that keeps the same field names and nesting. Deep-merge it into your local Fixture — nested objects merge key by key, while any other value (null included) overwrites. No fields beyond those listed here are ever sent.
 type FixturePatch struct {
-	// Status fields that were modified. A status change always repeats type, phase and finish, plus period when it is known.
+	// Status fields that were modified. A status change always repeats type, phase and finish, plus period when it is known. Since 2026-12-04 it includes reason whenever the source provides one; when a later status code leaves the old reason behind, reason arrives as null.
 	Status *FixturePatchStatus `json:"status,omitempty"`
 	// Updated start time, either because the fixture was rescheduled or because the source has logged the actual kick-off (see Fixture.startTime).
 	StartTime *string `json:"startTime,omitempty"`
@@ -417,7 +419,7 @@ type FixturePatch struct {
 	CurrentBowlerID *int64 `json:"currentBowlerId,omitempty"`
 }
 
-// Status fields that were modified. A status change always repeats type, phase and finish, plus period when it is known.
+// Status fields that were modified. A status change always repeats type, phase and finish, plus period when it is known. Since 2026-12-04 it includes reason whenever the source provides one; when a later status code leaves the old reason behind, reason arrives as null.
 type FixturePatchStatus struct {
 	Type        *StatusType  `json:"type,omitempty"`
 	Phase       *StatusPhase `json:"phase,omitempty"`
@@ -425,6 +427,7 @@ type FixturePatchStatus struct {
 	Description *string      `json:"description,omitempty"`
 	Period      *PeriodKey   `json:"period,omitempty"`
 	Finish      *FinishType  `json:"finish,omitempty"`
+	Reason      *string      `json:"reason,omitempty"`
 }
 
 // FixturePatchClock is a JSON object of the API.
@@ -1026,7 +1029,7 @@ type LineupPlayer struct {
 	Substitute bool `json:"substitute"`
 	// True for the team captain.
 	Captain bool `json:"captain"`
-	// Basketball: true for the players on the floor at this moment (five per side during play) and false for everyone else, going by the most recent lineup the source supplied. Lineups are re-read about every 20 seconds while a game is on, so a substitution can lag by that much; once the game is over it marks the five who finished it. Null in sports the source does not send it for (every one seen so far besides basketball) and on lineups stored before 2026-12-03 until they are refreshed. WebSocket lineups frames carry it too. Available since 2026-12-03.
+	// Basketball: true for the players on the floor at this moment (five per side during play) and false for everyone else, going by the most recent lineup the source supplied. Lineups are re-read about every 20 seconds while a game is on, so a substitution can lag by that much; once the game is over every player reads false, because the source stops setting the flag once the game ends (null if the game’s lineups were first read after it had ended). Null in sports the source does not send it for (every one seen so far besides basketball) and on lineups stored before 2026-12-03 until they are refreshed. WebSocket lineups frames carry it too. Available since 2026-12-03.
 	InPlay *bool `json:"inPlay"`
 	// Height, copied over from the profile at GET /v2/players/{id}; null if the source has no value. Available since 2026-11-06. Unit: cm.
 	HeightCm *int64 `json:"heightCm"`
@@ -1407,9 +1410,11 @@ type RankedBestPlayer struct {
 	Side *Side `json:"side"`
 }
 
-// Values for drawing a momentum chart: one per game in tennis, one per minute in football, basketball, handball, ice hockey and the like.
+// Values for drawing a momentum chart, one per minute or, in tennis, one per game; `kind` tells you whether they track attacking pressure (football, ice hockey), the running score margin (basketball, handball, American football, Australian rules) or how each game went (tennis).
 type Momentum struct {
-	// One value for every minute, in match order; points in added time come after the final minute of their period.
+	// What the series stands for, so a chart can choose its label and scale: pressure in football and ice hockey (−100…100), scoreDifference in basketball, handball, American football and Australian rules (home minus away points with no bounds, computed from the score — the series to plot), gameDominance in tennis (a value for every game, listed in `games`). Available since 2026-12-04.
+	Kind MomentumKind `json:"kind"`
+	// One value for every minute, in match order; points in added time come after the final minute of their period. minute counts the game clock from 1 (basketball 1–48 across four 12-minute quarters, the NFL 1–60, ice hockey overtime carrying on from 61); in football’s added time it holds the period’s last regulation minute (45, 90) and addedMinute gives the extra minute. How to read value depends on `kind`: for pressure it runs −100…100, above zero while the home side is pressing and below zero while the away side is; for scoreDifference it is the home points minus the away points once that minute is over, without bounds (−12 in an NBA game means the visitors are 12 ahead). Whatever the kind, a positive value leans to the home side.
 	Points []MomentumPoints `json:"points"`
 	// How long one regulation period lasts — 45 minutes in football, 10 in basketball, 20 in ice hockey. Unit: minutes.
 	PeriodLengthMinutes *float64 `json:"periodLengthMinutes"`
@@ -5417,7 +5422,7 @@ type TrackedEvent struct {
 	Minute *int64 `json:"minute"`
 	// Football: match clock in seconds. Null for other sports. Unit: seconds.
 	Second *int64 `json:"second"`
-	// Basketball: period in which it happened (period1…period4, overtime). Null for other sports.
+	// Basketball: period in which it happened (period1…period4, overtime). Football periodStatus rows: the period the row opens or closes (period1, period2, extra1, extra2, penalties). Null in every other case.
 	Period *PeriodKey `json:"period"`
 	// Tennis: set number.
 	Set *int64 `json:"set"`
@@ -5435,7 +5440,7 @@ type TrackedEvent struct {
 	PlayerIn *TrackedPlayer `json:"playerIn"`
 	// Football substitutions: who went off.
 	PlayerOut *TrackedPlayer `json:"playerOut"`
-	// Result, in camelCase: complete / incomplete for passes; onTarget, offTarget, blocked, woodwork, deflectedOffTarget and more for shots; made / missed in basketball.
+	// Result, in camelCase: complete / incomplete for passes; onTarget, offTarget, blocked, woodwork, deflectedOffTarget and more for shots; made / missed in basketball; on football periodStatus rows, inProgress when the period starts and finished when it ends.
 	Outcome *string `json:"outcome"`
 	// Football goals: how it was scored, in camelCase (shot, header, ownGoal, penalty, …).
 	GoalType *string `json:"goalType"`
@@ -5764,7 +5769,7 @@ type WsLineups struct {
 	Lineups Lineups `json:"lineups"`
 }
 
-// On fixture:{id} channels, while a football, basketball or American football (since 2026-11-25) match is live: lines were added to or edited in the play-by-play text from our data source. While at least one client is subscribed the server re-reads REST every 10 s (every 20 s before 2026-11-18; the source’s own page updates every 15–20 s), and once more after full time. A frame is sent only when the list differs, and it starts at the first entry that changed. For the state before the first frame, call GET /v2/fixtures/{id}/play-by-play.
+// On fixture:{id} channels, while a football, basketball or American football (since 2026-11-25) match is live: lines were added to or edited in the play-by-play text from our data source. While at least one client is subscribed the server re-reads REST every 10 s (every 20 s before 2026-11-18; the source’s own page updates every 15–20 s), and once more after full time. A frame is sent only when the list differs, and it starts at the first entry that changed. In American football each play is also pushed the moment the source’s play tracker reports it, within about a second, well before the commentary lists it (roughly 50 s later). An early entry like that leaves down, yardsToGo, goalToGo, ballOn and drive null, while its text, clock, type, side and possession are filled in; when the commentary lists the play, the entry is replaced in the same place in the list. GET /v2/fixtures/{id}/play-by-play returns the commentary only, so a frame’s `total` can run ahead of it by those early plays. For the state before the first frame, call GET /v2/fixtures/{id}/play-by-play.
 type WsPlayByPlay struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -5814,7 +5819,7 @@ type WsMomentum struct {
 	ID int64 `json:"id"`
 	// Slug of the fixture’s sport.
 	Sport string `json:"sport"`
-	// The momentum graph: a value per game in tennis, or per minute in football, basketball, handball, ice hockey and the like.
+	// The momentum graph, per minute or (tennis) per game; `kind` says whether it shows attacking pressure, the running score margin or how each game went.
 	Momentum Momentum `json:"momentum"`
 }
 
@@ -6811,6 +6816,20 @@ const (
 	BestPlayerRolePitcher BestPlayerRole = "pitcher"
 	// Chosen for batting; the statistics use batting keys.
 	BestPlayerRoleBatter BestPlayerRole = "batter"
+)
+
+// What the values of a momentum series stand for; fixed per sport.
+type MomentumKind string
+
+const (
+	// How hard each side is attacking, minute by minute, from −100 to 100: above zero the home side is on top, below zero the away side. Independent of the score (football, ice hockey).
+	MomentumKindPressure MomentumKind = "pressure"
+	// How far the home side is ahead or behind on the scoreboard as each minute of the game clock ends: home points minus away points, with no bounds (above zero the home side leads). Computed from the score; the series to plot (basketball, handball, American football, Australian rules).
+	MomentumKindScoreDifference MomentumKind = "scoreDifference"
+	// Tennis: a value per game in `games`, from −100 to 100, above zero when the home player won it; the bigger the number, the harder fought or more decisive the game. `points` stays empty.
+	MomentumKindGameDominance MomentumKind = "gameDominance"
+	// The source plots a curve for this sport, but what it measures has not been checked yet; trust only the sign (above zero leans to the home side).
+	MomentumKindUnverified MomentumKind = "unverified"
 )
 
 // A part a baseball player took in a game (LineupPlayer.baseballRoles). Since 2026-11-23.

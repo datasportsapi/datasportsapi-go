@@ -39,7 +39,7 @@ for _, f := range live.Data {
 	fmt.Println(f.Home.Name, *f.HomeScore.Current, "-", *f.AwayScore.Current, f.Away.Name)
 }
 
-table, err := client.Leagues.Standings(ctx, 17, &datasportsapi.LeaguesStandingsParams{Season: 61627})
+table, err := client.Leagues.Standings(ctx, 195828, &datasportsapi.LeaguesStandingsParams{Season: 200386})
 sports, err := client.Sports.List(ctx)
 ```
 

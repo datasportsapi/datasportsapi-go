@@ -416,6 +416,32 @@ func (s *FixturesService) Momentum(ctx context.Context, id int64) (*FixturesMome
 	return out, nil
 }
 
+// WinProbability calls GET /v2/fixtures/{id}/win-probability: Win probability.
+//
+// Plans: pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/fixtures/win-probability/
+func (s *FixturesService) WinProbability(ctx context.Context, id int64) (*FixturesWinProbabilityResponse, error) {
+	out := new(FixturesWinProbabilityResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/win-probability", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// WinProbabilitySource calls GET /v2/fixtures/{id}/win-probability/source: Win probability, old path.
+//
+// Plans: pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/fixtures/win-probability-source/
+func (s *FixturesService) WinProbabilitySource(ctx context.Context, id int64) (*FixturesWinProbabilitySourceResponse, error) {
+	out := new(FixturesWinProbabilitySourceResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/win-probability/source", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Shotmap calls GET /v2/fixtures/{id}/shotmap: Shot map.
 //
 // Plans: pro, business, enterprise.

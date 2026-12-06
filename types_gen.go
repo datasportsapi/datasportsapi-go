@@ -207,7 +207,7 @@ type FixtureSummaryAway struct {
 type Status struct {
 	// High-level state, computed from `phase` (mapping in the StatusPhase table).
 	Type StatusType `json:"type"`
-	// Detailed state, computed from `code`.
+	// Detailed state, computed from `code`. One exception: a canceled or abandoned code that the source itself reports as finished (93 "Removed", result kept) reads `finished` and carries its winner.
 	Phase StatusPhase `json:"phase"`
 	// The source’s raw status code (the data dictionary lists every value); `phase`, `period` and `finish` give you its meaning ready-made.
 	Code *int64 `json:"code"`
@@ -2422,7 +2422,7 @@ type StandingsGroup struct {
 
 // A team’s line in a standings table. Any column that is irrelevant to the sport is null.
 type StandingsRow struct {
-	// Position in this table, from 1 to n. When our data source’s positions do not run 1..n, we number the rows ourselves: tables ranked by win share (NBA early in a season) are sorted by win share, then wins, then fewer losses; points tables whose positions skip or repeat a number keep the source’s row order, because its ties are settled by head-to-head results the rows do not show (since 2026-11-23).
+	// Rank in this table. It is the rank our data source gives, so level rows share one and the next row skips ahead (1, 1, 3): a position can appear more than once. Where the source’s ranks cannot be used (missing, a gap, or a repeat between rows that are not level, as in NBA tables early in a season) we rank the rows ourselves: by win share, then wins, then fewer losses, or in a table with points by the source’s row order.
 	Position *int64 `json:"position"`
 	// The team this row describes.
 	Team *TeamRef `json:"team"`
@@ -2430,7 +2430,7 @@ type StandingsRow struct {
 	Played *int64 `json:"played"`
 	// Total wins, including those in overtime.
 	Wins *int64 `json:"wins"`
-	// Drawn games — filled in American football, cricket, football, futsal, handball and rugby, and since 2026-11-23 in darts and snooker. Where a table has no draw column (baseball, basketball, esports, ice hockey, volleyball, water polo, …) the value is null, meaning the column does not exist — not that no draws have happened yet. Water polo leagues that award draws (Serie A1) fill it since 2026-11-25.
+	// Drawn games — filled in American football, cricket, football, futsal, handball, rugby, water polo and the other sports whose tables keep a draw column, and since 2026-11-23 in darts and snooker. Where a table has no such column (baseball, basketball, esports, ice hockey, volleyball, …) the value is null: the column does not exist, which is not the same as no draws yet. When the source sends no draw column, we fill it with the games played that no win, loss, overtime or shoot-out figure accounts for (0 where a shoot-out settles every level game).
 	Draws *int64 `json:"draws"`
 	// Total losses, overtime and shoot-out defeats included, so wins + draws + losses = played. In tables where the source counts regulation losses only and keeps the overtime ones apart (the NHL seasons 2013/14 to 2020/21), we add the two together (fixed on 2026-11-23).
 	Losses *int64 `json:"losses"`
@@ -3250,7 +3250,7 @@ type RaceResult struct {
 	StartPosition *int64 `json:"startPosition"`
 	// Set to `true` for a pit-lane start.
 	StartedFromPitLane *bool `json:"startedFromPitLane"`
-	// Lap count according to our data source. A figure the session cannot have produced (more than its scheduled laps, or than the laps run, plus 2 to allow for overtime) gives way to the row’s last valid count, or to null if there is none yet; the source sends such numbers for a moment now and then (229 to 342 in a MotoGP race of 27 laps, 2026-11-29). While the session is running a count never drops by one lap: the source takes a lap off a car for a few seconds when it gets lapped, which `lapsBehind` reports instead. After the session ends you get the source’s numbers unchanged. This handling applies since 2026-11-29.
+	// Lap count according to our data source. A figure the session cannot have produced (more than its scheduled laps, or than the laps run, plus 2 to allow for overtime) gives way to the row’s last valid count, or to null if there is none yet; the source sends such numbers for a moment now and then (229 to 342 in a MotoGP race of 27 laps, 2026-11-29). While the session is running a count never drops by one lap: the source takes a lap off a car for a few seconds when it gets lapped, which `lapsBehind` reports instead. After the session ends you get the source’s numbers unchanged. This handling applies since 2026-11-29. Where a session’s own classification carries no lap figures (Formula 1 practice and qualifying), the count comes from the session’s parts, since 2026-12-04: the competitor’s last part where the parts continue one running count (Formula 1 qualifying, where Q2 and Q3 carry on from Q1; since 2026-12-05, before which the parts were added up and the total came out too high), otherwise the total across the parts.
 	Laps *int64 `json:"laps"`
 	// How many laps down on the winner (for lapped cars); null if on the lead lap.
 	LapsBehind *int64 `json:"lapsBehind"`
@@ -3366,7 +3366,7 @@ type PlayByPlayEntry struct {
 	Minute *int64 `json:"minute"`
 	// Added-time minutes in football (45+6 → 6); other cases give null. Unit: minutes.
 	AddedMinute *int64 `json:"addedMinute"`
-	// Basketball and other clock sports: elapsed seconds in the current period. Football gives null. Unit: seconds.
+	// Basketball, American football and other clock sports: elapsed seconds in the current period. American football counted from the start of the game until 2026-12-06. Football gives null. Unit: seconds.
 	PeriodSecond *int64 `json:"periodSecond"`
 	// Basketball and other clock sports: the game clock, counting down the seconds left in the period. Football gives null. Unit: seconds.
 	PeriodSecondsLeft *int64 `json:"periodSecondsLeft"`
@@ -5287,7 +5287,7 @@ type OddsMarket struct {
 	Suspended bool `json:"suspended"`
 	// Selections in the bookmaker’s order: home ahead of away, with draw / "no goal" between them.
 	Choices []OddsChoice `json:"choices"`
-	// Who set the `winning` flags of its choices: `source` (the bookmaker’s own flags) or `computed` (settled on our side from the final result, since the bookmaker never sends flags for it — in football, Asian handicaps judged on the regular-time score; total cards when every card of the match was a yellow one shown to a player on the pitch and the incidents agree with the statistics; and total corners, counted from the statistics’ corners for the whole match once it was decided in regular time. Only half lines on the whole match are settled this way). Null while nobody has settled it. Since 2026-11-12.
+	// Who set the `winning` and `settlement` of its choices: `source` (the bookmaker’s own flags) or `computed` (settled on our side from the final, confirmed result, either because the bookmaker sends no flags or because they contradict that result on a market we can settle without ambiguity; the bookmaker’s flags are then not served). Football: result, double chance, draw no bet, both teams to score, first team to score, match goals and Asian handicaps on whole, half and quarter lines, judged on the regular-time score; half results on that half’s score; total cards when every card of the match was a yellow one shown to a player on the pitch and the incidents agree with the statistics; total corners from the statistics’ whole-match count after a regular-time finish. Basketball: winner, point spread and game total on the final score including overtime (only where the regulation score would settle it the same way); 1st-quarter winners and half winners on that quarter’s or half’s score (in a quarters game quarters 1–2 or 3–4, never when level, because the source treats a quarters game’s 1st half as the first quarter, so ours is served). Ice hockey: the two-way winner on the final score including overtime and shoot-out, the three-way result on regulation, period goal totals on that period, match goal totals where regulation and final agree. Tennis: match and set winners once the match is complete (not after a retirement or walkover). In-play (`live`) markets only where the line covers the whole match or period: football result, double chance, draw no bet, both teams to score, match goals and half results; basketball winner, point spread and game total; the tennis match winner. An in-play Asian handicap, next goal, cards or corners are never settled this way. Null while nobody has settled it. Since 2026-11-12; beyond football half lines since 2026-12-05.
 	SettledBy *OddsSettledBy `json:"settledBy"`
 }
 
@@ -5307,8 +5307,10 @@ type OddsChoice struct {
 	OpeningDecimal *float64 `json:"openingDecimal"`
 	// Direction of the price’s most recent movement.
 	Change OddsChange `json:"change"`
-	// Once settled, `true` if this selection won. Null before settlement, and on markets that nobody settles (see the market’s `settledBy`).
+	// Once settled, `true` if this selection pays back more than its stake (`settlement` is win or halfWin) and `false` otherwise (lose, halfLose, push, void; the draw choice of a draw-no-bet market is false on both sides). Null before settlement, and on markets that nobody settles (see the market’s `settledBy`).
 	Winning *bool `json:"winning"`
+	// How a bet on this selection ended, once settled: win, lose, push (a whole line hit exactly, stake returned), void (the market’s own rule cancels it, stake returned), halfWin or halfLose (a quarter line, where half the stake is settled and half returned). Null before settlement, where nobody settles the market, and on a market the bookmaker settled when its flags alone cannot tell the outcome (a quarter line, or no selection flagged as winner) and our final result does not match every flag. Since 2026-12-05.
+	Settlement *OddsSettlement `json:"settlement"`
 }
 
 // The headline market for a fixture in a daily odds list — the three-way result in sports that allow draws, otherwise the winner market.
@@ -5404,7 +5406,7 @@ type TrackingSummary struct {
 	Sport TrackingSummarySport `json:"sport"`
 	// The coordinate frame for this fixture, which depends on the sport; every x / y / z the tracking endpoints return is expressed in it.
 	Coordinates TrackingCoordinates `json:"coordinates"`
-	// True once the match is over — finished, or ended another way (canceled, postponed, interrupted, abandoned); no further ball frames will be added.
+	// True once the match is over: finished, canceled, abandoned or postponed; no further ball frames will be added. A match that is interrupted or suspended is expected to resume, so it stays false (since 2026-12-06).
 	Final bool `json:"final"`
 	// True once the post-match data has been read, from a few minutes to an hour after the end; from then on the tracked events, the timeline and the player names are final. Until then football has only its live events — goals, shots, cards, substitutions, set pieces and the flow of play, with passes and most of the detail arriving in the post-match read — while basketball, ice hockey and darts have their live timeline (since 2026-11-13).
 	Complete bool `json:"complete"`
@@ -5945,7 +5947,7 @@ type WsRaceResults struct {
 	Results []RaceResult `json:"results"`
 }
 
-// On odds:{fixtureId}: prices have moved (available since 2026-11-04). Price changes, both in-play and pre-match, come from the source’s live odds feed and reach you within roughly a second. Suspensions, newly added markets and settlement flags rely on a REST re-read, every 30 s during the match and every 2 minutes beforehand. Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
+// On odds:{fixtureId}: prices have moved (available since 2026-11-04). Price changes, both in-play and pre-match, come from the source’s live odds feed and reach you within roughly a second. Suspensions, newly added markets and settlement flags rely on a REST re-read, every 30 s during the match and every 2 minutes beforehand (for fixtures ranked past the first 50 followed, every 2 minutes in play and 10 before; past 200, no frames at all until a slot frees, so read REST meanwhile). Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
 type WsOdds struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6059,7 +6061,7 @@ const (
 	WsTimelineEventSportBaseball         WsTimelineEventSport = "baseball"
 )
 
-// On tracking:{fixtureId} (since 2026-11-12): sent when the match ends (final) and again when its post-match data has been read (complete).
+// On tracking:{fixtureId} (since 2026-11-12): sent when the match ends (final) and again when its post-match data has been read (complete). Since 2026-12-06 it is also sent with final false when a match is interrupted or suspended, and once more when play resumes.
 type WsTrackingStatus struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6071,7 +6073,7 @@ type WsTrackingStatus struct {
 	ID int64 `json:"id"`
 	// Slug of the fixture’s sport.
 	Sport WsTrackingStatusSport `json:"sport"`
-	// The match has ended; the ball track is closed.
+	// The match is over: finished, canceled, abandoned or postponed, so the ball track is closed. For an interrupted or suspended match it is false, and a frame with false is sent again when it resumes (since 2026-12-06).
 	Final bool `json:"final"`
 	// The post-match data has been read: call the REST tracking endpoints again to get the settled events, timeline and player names.
 	Complete bool `json:"complete"`
@@ -7826,8 +7828,26 @@ type OddsSettledBy string
 const (
 	// Settlement flags set by the bookmaker and passed on unchanged by our data source.
 	OddsSettledBySource OddsSettledBy = "source"
-	// Settled by us from the final result, for markets where the bookmaker never sends flags: total cards and football Asian handicaps on half lines. We do it only when the result leaves no room for doubt, and never against a flag the bookmaker did send. Whether a real bet won is still up to the bookmaker’s own rules.
+	// Settled by us from the final, confirmed result where the bookmaker’s flags never arrive (the markets are listed under `settledBy` of OddsMarket). We do it only when the result leaves no room for doubt, and never against a flag the bookmaker sent. Whether a real bet won is still up to the bookmaker’s own rules.
 	OddsSettledByComputed OddsSettledBy = "computed"
+)
+
+// How a settled selection ended for a bet placed on it.
+type OddsSettlement string
+
+const (
+	// The selection won and the whole stake is paid at the price (`winning` true).
+	OddsSettlementWin OddsSettlement = "win"
+	// The selection lost and the whole stake is gone (`winning` false).
+	OddsSettlementLose OddsSettlement = "lose"
+	// The result hit a whole line exactly (3 goals on a line of 3, a handicap that ends level): the stake comes back (`winning` false).
+	OddsSettlementPush OddsSettlement = "push"
+	// The market’s own rule cancels the bet, as when a draw-no-bet match is drawn: the stake comes back (`winning` false).
+	OddsSettlementVoid OddsSettlement = "void"
+	// A quarter line (±0.25, ±0.75): half the stake wins at the price and the other half is returned (`winning` true).
+	OddsSettlementHalfWin OddsSettlement = "halfWin"
+	// A quarter line: half the stake is lost and the other half is returned (`winning` false).
+	OddsSettlementHalfLose OddsSettlement = "halfLose"
 )
 
 // What a race betting market is pricing.

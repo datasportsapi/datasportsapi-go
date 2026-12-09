@@ -269,7 +269,7 @@ type CricketInnings struct {
 	SuperOver bool `json:"superOver"`
 }
 
-// Timing data for a match. Running clocks (football, rugby, …): compute elapsed = periodOffsetSeconds + (now − periodStartedAt) and minute = floor(elapsed / 60) + 1; once periodEndSeconds is passed, display periodEndSeconds / 60 followed by "+" and the extra minutes. This applies only while status.phase is inprogress. Stop clocks (basketball, handball, ice hockey, …): playedSeconds is the value at playedAt and advances only while `running` is true, counted from the later of `playedAt` and `runningUpdatedAt` (a restart brings no new reading). Tennis, table tennis, badminton and esports (set / map sports) carry only `periodStartedAt` (start of the current set or map), and only if the source sends it — the clock as a whole is frequently null. A field is null whenever the source does not provide it for that sport, unless the rules of the sport settle it: bandy, always two halves of 45 minutes, has periodCount, periodLengthSeconds, periodOffsetSeconds and periodEndSeconds filled in (since 2026-11-29). The entire clock is null when no clock exists and after the match ends. Lists other than /fixtures/{id} may include fewer clock fields (static values such as periodLengthSeconds can be null there). Just after a new period begins, playedSeconds and playedAt may still hold the last reading of the period before, until the source reports the new one (in rugby for some 30 seconds, seen 2026-11-29); over that gap work from periodStartedAt instead: elapsed = periodOffsetSeconds (if that is null, (period − 1) × periodLengthSeconds) + (now − periodStartedAt).
+// Timing data for a match. Running clocks (football, rugby, …): compute elapsed = periodOffsetSeconds + (now − periodStartedAt) and minute = floor(elapsed / 60) + 1; once periodEndSeconds is passed, display periodEndSeconds / 60 followed by "+" and the extra minutes. This applies only while status.phase is inprogress. Stop clocks (basketball, handball, ice hockey, …): playedSeconds is the value at playedAt and advances only while `running` is true, measured from whichever of `playedAt` and `runningUpdatedAt` is newer, since restarting the clock yields no fresh reading. Tennis, table tennis, badminton and esports (set / map sports) carry only `periodStartedAt` (start of the current set or map), and only if the source sends it — the clock as a whole is frequently null. A field is null whenever the source does not provide it for that sport, unless the rules of the sport settle it: bandy, always two halves of 45 minutes, has periodCount, periodLengthSeconds, periodOffsetSeconds and periodEndSeconds filled in (since 2026-11-29). The entire clock is null when no clock exists and after the match ends. Lists other than /fixtures/{id} may include fewer clock fields (static values such as periodLengthSeconds can be null there). Just after a new period begins, playedSeconds and playedAt may still hold the last reading of the period before, until the source reports the new one (in rugby for some 30 seconds, seen 2026-11-29); over that gap work from periodStartedAt instead: elapsed = periodOffsetSeconds (if that is null, (period − 1) × periodLengthSeconds) + (now − periodStartedAt).
 type Clock struct {
 	// Moment the clock for the current period was started.
 	PeriodStartedAt *string `json:"periodStartedAt"`
@@ -281,7 +281,7 @@ type Clock struct {
 	MaxExtraSeconds *float64 `json:"maxExtraSeconds"`
 	// Stoppage time announced for the current period; null at a break. Fixture.addedTime keeps the announced minutes of every period. Unit: minutes.
 	InjuryTimeMinutes *float64 `json:"injuryTimeMinutes"`
-	// Stop clock: time played in seconds, valid at `playedAt`. When the source's clock jumps forward by up to a minute (handball often runs 15–30 s ahead after a quiet spell), the new reading is used at once since 2026-11-26. A bigger jump, or a reading more than a minute behind (a source that falls back to the previous period at a break), only counts once the next reading agrees, so the clock does not leap about. While `running`, elapsed = playedSeconds + (now − the later of `playedAt` and `runningUpdatedAt`). Unit: seconds.
+	// Stop clock: time played in seconds, valid at `playedAt`. When the source's clock jumps forward by up to a minute (handball often runs 15–30 s ahead after a quiet spell), the new reading is used at once since 2026-11-26. A bigger jump, or a reading more than a minute behind (a source that falls back to the previous period at a break), only counts once the next reading agrees, so the clock does not leap about. With `running` true, add the time since the newer of `playedAt` and `runningUpdatedAt` to this value. Unit: seconds.
 	PlayedSeconds *float64 `json:"playedSeconds"`
 	// Timestamp at which `playedSeconds` was captured.
 	PlayedAt *string `json:"playedAt"`
@@ -560,6 +560,8 @@ type TeamDetail struct {
 	Motorsport *MotorsportInfo `json:"motorsport"`
 	// Spans of years in which the team competed, where the source records them (Formula 1 constructors, for example); [] for most teams. Available since 2026-11-21.
 	ActivePeriods []ActivePeriod `json:"activePeriods"`
+	// The team's lineage as the source records it: earlier or linked identities, each a team in its own right (`/v2/teams/{id}`). For a Formula 1 constructor these are its predecessors (Red Bull Racing: Jaguar, Stewart); `[]` for most teams. Available since 2026-12-09.
+	RelatedTeams []TeamRef `json:"relatedTeams"`
 	// For an individual competitor: the team they compete for today, such as a cyclist’s trade team or a racing driver’s constructor (which motorsport.constructor also gives). Teams themselves, and competitors with no team, read null. Available since 2026-11-24.
 	CurrentTeam *TeamRef `json:"currentTeam"`
 }
@@ -1138,6 +1140,8 @@ type StatSide struct {
 
 // Something that happened during a match. As with all timeline lists, entries run oldest first (chronological order).
 type Incident struct {
+	// This event's identifier inside its fixture. Opaque: compare keys, never parse them. It matches the `key` in the WebSocket events frames (`KeyedIncident.key`), and stays the same when the source corrects the event's minute, player or detail, which counts as an update and not a new event. Available since 2026-12-09; events of fixtures stored earlier keep an older key shape until they are read again.
+	Key string `json:"key"`
 	// Category of the event.
 	Type IncidentType `json:"type"`
 	// Sub-category within the type; null on period and injuryTime rows.
@@ -1210,7 +1214,7 @@ type Incident struct {
 
 // An incident paired with its stable key, as used in events frames.
 type KeyedIncident struct {
-	// Identifier of the incident that stays stable within the fixture, built as `type:side:minute:addedMinute` (e.g. "goal:home:34:0", with "-" standing in for a null side or minute). Additional incidents in the same slot get `#2`, `#3`, … in list order. The player is not part of the key, so correcting the scorer or goal type keeps the key and counts as an update; correcting the minute produces a new key and removes the old one.
+	// Opaque identifier of the incident within its fixture, identical to `incident.key`; never parse it. A corrected minute, player or detail keeps the key and lands in `changes.updated`; an event the source withdraws lands in `changes.removed`. Available since 2026-12-09 (before it was built from type, side and minute, so a corrected minute meant a new key).
 	Key string `json:"key"`
 	// The match event itself. As with all timeline lists, entries run oldest first (chronological order).
 	Incident Incident `json:"incident"`
@@ -3254,7 +3258,7 @@ type RaceResult struct {
 	Laps *int64 `json:"laps"`
 	// How many laps down on the winner (for lapped cars); null if on the lead lap.
 	LapsBehind *int64 `json:"lapsBehind"`
-	// Number of laps spent in the lead.
+	// Number of laps spent in the lead. Since 2026-12-07 laps led left blank by the source become 0 wherever the table carries that column; a table without the column keeps null.
 	LapsLed *int64 `json:"lapsLed"`
 	// Number of pit stops made. Zero for a driver who started but has no figure in a classification where the others do (since 2026-12-06). Null when the classification has no pit stops, and for someone who never started.
 	PitStops *int64 `json:"pitStops"`
@@ -3272,9 +3276,9 @@ type RaceResult struct {
 	FastestLap *bool `json:"fastestLap"`
 	// NASCAR: how many laps the driver was fastest on (41 for the winner of a 267-lap race, for example). Null for series that flag a single fastest lap of the session (`fastestLap`). Available since 2026-11-19.
 	FastestLaps *int64 `json:"fastestLaps"`
-	// Championship points earned from this result.
+	// Championship points earned from this result. Since 2026-12-07 an empty points cell reads 0 when the session scores points (an F1 driver outside the top ten); null appears only for sessions that score nothing.
 	Points *float64 `json:"points"`
-	// NASCAR: the part of `points` that came from stages and bonuses, as the source lists it; null in other series. Available since 2026-11-19.
+	// NASCAR: the part of `points` that came from stages and bonuses, as the source lists it (since 2026-12-07 0 for an empty cell in a table that carries the column); null in other series. Available since 2026-11-19.
 	BonusPoints *float64 `json:"bonusPoints"`
 	// Sequence of tyre stints (Formula 1 races only; empty elsewhere).
 	TyreStints []TyreStint `json:"tyreStints"`
@@ -3704,6 +3708,8 @@ type AgencyDetail struct {
 	Name string `json:"name"`
 	// Slug for use in URLs.
 	Slug *string `json:"slug"`
+	// The agency's logo, hosted on our CDN. Null when it has none or the file is not uploaded yet. Available since 2026-12-09.
+	Image *string `json:"image"`
 	// Where the agency is based; null when the source does not say.
 	Country *Country `json:"country"`
 	// Its website.
@@ -5105,7 +5111,7 @@ type SeriesRaceResult struct {
 	CompetitorID int64 `json:"competitorId"`
 	// Finishing position; null if the competitor was out (check `state`).
 	Position *int64 `json:"position"`
-	// Championship points earned in this race; null if none.
+	// Championship points earned in this race. Since 2026-12-07 a competitor with an empty cell reads 0 if the race scores points; null if it scores none.
 	Points *float64 `json:"points"`
 	// Gap to the winner at the finish, in milliseconds; null for the winner, for lapped cars and for anyone out.
 	GapMs *int64 `json:"gapMs"`
@@ -5381,7 +5387,7 @@ type LiveWireEvent struct {
 	Home *LiveWireTeam `json:"home"`
 	// The away side; null until it is known.
 	Away *LiveWireTeam `json:"away"`
-	// True on a score moment where a side’s count dropped compared with the fixture’s previous moment, meaning the source took a score back (a goal ruled out, a point amended); display it as a correction rather than as a score for `side`. False on all other moments, including any recorded before 2026-12-07.
+	// Set on a score moment at which one side’s tally fell below the fixture’s previous moment, meaning the source took a score back (a goal ruled out, a point amended); display it as a correction rather than as a score for `side`. Every other moment reads false, as do those stored earlier than 2026-12-07.
 	Correction bool `json:"correction"`
 }
 
@@ -6210,7 +6216,7 @@ const (
 	StatusTypeInprogress StatusType = "inprogress"
 	// Halted partway through (weather, crowd, …); play is expected to restart.
 	StatusTypeInterrupted StatusType = "interrupted"
-	// A match spread over several days, currently between days (for cricket Tests, the end of day N).
+	// On hold until a later day: a multi-day match between days (for cricket Tests, the end of day N), or, since 2026-12-07, a match in any sport that the source says will continue later. Left out of the live lists.
 	StatusTypeWillcontinue StatusType = "willcontinue"
 	// Rescheduled for a later date; the fixture id stays the same.
 	StatusTypePostponed StatusType = "postponed"
@@ -6238,7 +6244,7 @@ const (
 	StatusPhaseInterrupted StatusPhase = "interrupted"
 	// Halted by the organiser and possibly resumed on another day.
 	StatusPhaseSuspended StatusPhase = "suspended"
-	// A match lasting several days, currently paused between days.
+	// Waiting for a later day: between days of a long match, or whenever the source announces a resumption.
 	StatusPhaseWillcontinue StatusPhase = "willcontinue"
 	// Rescheduled for a later date.
 	StatusPhasePostponed StatusPhase = "postponed"

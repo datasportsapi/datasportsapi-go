@@ -2965,7 +2965,7 @@ func (p *FixturesListParams) query() url.Values {
 type FixturesCountsParams struct {
 	// UTC date as YYYY-MM-DD, defaults to today; accepts 1990-01-01 to one year ahead. If sport is omitted, only today is allowed.
 	Date *string
-	// sport slug — breaks the date’s count down by category. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug — breaks the date’s count down by category; those per-category figures are the source’s own, so a day’s total can sit below what /v2/fixtures serves by the number of fixtures whose sides are still undecided (qualifier or TBD slots). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
 	Sport *string
 	// only together with sport: counts the local day in that zone, the same window /v2/fixtures reads with that tz (an IANA zone or a fixed offset; meta repeats tz, utcFrom and utcTo). Available since 2026-11-24.
 	Tz *string
@@ -3312,7 +3312,7 @@ type TeamsTopPlayersParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …). A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
 	Type *string
 	// restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories.
 	Category *string
@@ -4071,7 +4071,7 @@ type LeaguesListParams struct {
 	Category *int64
 	// sport slug; must be paired with country. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
 	Sport *string
-	// Country.code value, two letters (EN, ES, US, …), case-insensitive; only valid together with sport.
+	// Country.code value, two letters (EN, ES, US, …), case-insensitive; only valid together with sport. A country that has no leagues in that sport gives an empty list, not an error.
 	Country *string
 }
 

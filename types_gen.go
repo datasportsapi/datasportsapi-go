@@ -38,7 +38,7 @@ type Fixture struct {
 	Tier *FixtureTier `json:"tier"`
 	// Name of the group when the match is part of a group stage ("Group A", as in the round robin of the ATP Finals), otherwise null. The group’s matches are listed by /v2/leagues/{id}/groups/{groupId}/fixtures. Available since 2026-11-20.
 	Group *string `json:"group"`
-	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
+	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so do not treat it as live. false otherwise. Available since 2026-11-23.
 	Stale bool `json:"stale"`
 	// Where inside the season the source places the match, if that is somewhere below the league: a qualifier ("UK Championship Qualifiers 2026"), a stage like the playoffs ("NWSL, Playoffs") or a fight card; for a one-off tournament the source gives no id to make a league from, the tournament’s name. Null when the match sits straight under its league, and, since 2026-11-29, for a one-off competition that now arrives as a league of its own (league.name holds the name that sat here from 2026-11-24). It is text to show, not a key to match on; fixtures stored before it existed read null until they are fetched again. Available since 2026-11-23.
 	Stage *string `json:"stage"`
@@ -215,7 +215,7 @@ type Status struct {
 	Code *int64 `json:"code"`
 	// Human-readable English label taken from our status table (status codes in the data dictionary) and adapted to the sport, for example "Halftime", "2nd half", "After penalties", "After extra time" (football), "After extra innings" (baseball), "After overtime" (basketball, ice hockey, …), "1st innings" (cricket) or "Coverage canceled". For a code we do not recognise, the source’s own wording is passed through. Use it for display, never for branching logic.
 	Description *string `json:"description"`
-	// Period currently being played, or the one just completed during a break. Null before the start and after the end. When the source announces a break (status code 31) without naming the period behind it, since 2026-11-25 we fill it by sport: period1 where there are two halves, period2 in four-quarter sports (basketball, water polo, American football, aussie rules), and in ice hockey and floorball the latest period anyone has scored in (null if nobody has yet; a WebSocket delta leaves the period out in that case, so keep yours). A period the source does name always wins. In cricket it follows the batting side’s own innings count, so it is that side’s key under ScoreSide.innings: the team batting second starts at inning1.
+	// Period currently being played, or the one just completed during a break. Null before the start and after the end. When the source announces a break (status code 31) without naming the period behind it, since 2026-11-25 we fill it by sport: period1 where there are two halves, period2 in four-quarter sports (basketball, water polo, American football, aussie rules), and in ice hockey and floorball REST gives the latest period anyone has scored in (null if nobody has yet), while a WebSocket delta for such a break never carries the period, scored or not, so keep the one you hold. A period the source does name always wins. In cricket it follows the batting side’s own innings count, so it is that side’s key under ScoreSide.innings: the team batting second starts at inning1.
 	Period *PeriodKey `json:"period"`
 	// The way the result was reached. Only set when `type` is finished; null otherwise.
 	Finish *FinishType `json:"finish"`
@@ -1288,7 +1288,7 @@ type ManagerDuel struct {
 	Draws int64 `json:"draws"`
 }
 
-// The managers (head coaches) in charge of one particular match, kept as they were on the day even long afterwards. Fixture.homeManager / awayManager, by contrast, show each team’s current manager. Both are null when the source names no manager, as in most sports that have none.
+// The managers (head coaches) in charge of one particular match, kept as they were on the day even long afterwards. After this endpoint has been fetched for a match, Fixture.homeManager / awayManager show the same two people; for a match without a managers record at the source, this endpoint falls back to the names on the fixture. Both are null when the source names no manager, as in most sports that have none.
 type MatchManagers struct {
 	// Manager of the home side in this match; null if the source names none.
 	HomeManager *ManagerRef `json:"homeManager"`
@@ -1952,7 +1952,7 @@ type WeatherObservation struct {
 	WindDirection *string `json:"windDirection"`
 }
 
-// Esports: a game-by-game breakdown of a fixture, with map, winner and score, lineups including K/D/A, bans and objectives.
+// Esports: a fixture split into its games, each with its id, map, status, winner and score. Lineups (with K/D/A), bans, objectives and rounds are not in here: fetch them per game with that id from /v2/fixtures/{id}/games/{gameId}/lineups, /bans, /statistics and /rounds.
 type EsportsGames struct {
 	// Each game in sequence; empty before the first game starts and in other sports.
 	Games []EsportsGame `json:"games"`
@@ -2283,7 +2283,7 @@ type EsportsTeamStats struct {
 	FirstBlood *bool `json:"firstBlood"`
 }
 
-// Complete scorecard of a cricket fixture: every innings, each with a batting card and a bowling card. The ball-by-ball picture (striker, bowler, the over in progress) comes from /v2/fixtures/{id}/events. For other sports the response is 200 with `{ innings: [] }` rather than 404.
+// Complete scorecard of a cricket fixture: every innings, each with a batting card and a bowling card. Each delivery, with the batter who faced it and the bowler, is on /v2/fixtures/{id}/points; /events stays empty for a cricket match. For other sports the response is 200 with `{ innings: [] }` rather than 404.
 type Scorecard struct {
 	// All innings, in the order played; empty until the first ball is bowled, and in other sports.
 	Innings []ScorecardInnings `json:"innings"`
@@ -2841,7 +2841,7 @@ type PlayerFixture struct {
 	Tier *PlayerFixtureTier `json:"tier"`
 	// Name of the group when the match is part of a group stage ("Group A", as in the round robin of the ATP Finals), otherwise null. The group’s matches are listed by /v2/leagues/{id}/groups/{groupId}/fixtures. Available since 2026-11-20.
 	Group *string `json:"group"`
-	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so treat it as finished rather than live. false otherwise. Available since 2026-11-23.
+	// true for a match the source shows as running although it has gone quiet: no change in 45 minutes, and kick-off longer ago than any match in that sport could take. Football adds a second case (since 2026-11-29): 60 minutes without any change at half-time, while waiting for extra time or during the extra-time interval. A third case since 2026-12-02: the period clock is more than 30 minutes beyond the period’s length plus the most added time the source allows, and nothing has changed for 20 minutes. Status and score are left exactly as the source reports them, and the flag drops again with the next change. Such a match is already missing from /v2/livescores and the WebSocket; the date, league, team and fixture endpoints still report the source's status, with this flag set, so do not treat it as live. false otherwise. Available since 2026-11-23.
 	Stale bool `json:"stale"`
 	// Where inside the season the source places the match, if that is somewhere below the league: a qualifier ("UK Championship Qualifiers 2026"), a stage like the playoffs ("NWSL, Playoffs") or a fight card; for a one-off tournament the source gives no id to make a league from, the tournament’s name. Null when the match sits straight under its league, and, since 2026-11-29, for a one-off competition that now arrives as a league of its own (league.name holds the name that sat here from 2026-11-24). It is text to show, not a key to match on; fixtures stored before it existed read null until they are fetched again. Available since 2026-11-23.
 	Stage *string `json:"stage"`
@@ -3848,7 +3848,7 @@ type AgencyTransfer struct {
 	From *TeamRef `json:"from"`
 	// The name of the team he left as the source writes it, given even when from is null.
 	FromName *string `json:"fromName"`
-	// The team he joined; null after a release or retirement, or for a side without a team record (see toName).
+	// The team he joined; null after a waiver, release or retirement, or for a side without a team record (see toName, which says "No team" when a player is released or leaves as a free agent).
 	To *TeamRef `json:"to"`
 	// The name of the team he joined as the source writes it, on the same terms as fromName.
 	ToName *string `json:"toName"`
@@ -5309,7 +5309,7 @@ type OddsMarket struct {
 	Suspended bool `json:"suspended"`
 	// Selections in the bookmaker’s order: home ahead of away, with draw / "no goal" between them.
 	Choices []OddsChoice `json:"choices"`
-	// Who decided the `winning` and `settlement` of its choices. `source` is the bookmaker’s own flags. `computed` means we worked the result out ourselves from the confirmed final score, either because the bookmaker never flags that kind of market or because its flags disagree with the score on a market where only one answer is possible; in that case its flags are not passed on. What we settle, by sport. Football: the 1X2 result, double chance, draw no bet, both teams to score, first scorer, match goals and Asian handicaps of every line type, all on the regular-time score; half results (score of that half); total cards, only for a match whose cards were all yellow, all shown on the pitch, with incidents and statistics in agreement; total corners, from the whole-match statistics after a finish in regular time. Basketball: winner, point spread and game total, read from the final score with overtime, provided the regulation score would give the same answer; 1st-quarter and half winners on that period’s score (quarters 1–2 or 3–4 in a quarters game; never when level, since the source reads a quarters game’s 1st half as its first quarter and its flag is the one served). Ice hockey: the two-way winner on the final score with overtime and shoot-out, the three-way result on regulation, goal totals per period, and match goal totals when regulation and final score agree. Tennis: match and set winners of a completed match (retirements and walkovers excluded). In play (`live`), only markets whose line spans the whole match or period are settled: a smaller football set (1X2, double chance, draw no bet, both teams to score, match goals, half results), basketball winner, spread and total, and the tennis match winner. An in-play Asian handicap, next goal, cards and corners are left alone. Null while nobody has settled it. Since 2026-11-12; beyond football half lines since 2026-12-05.
+	// Who decided the `winning` and `settlement` of its choices. `source` is the bookmaker’s own flags. `computed` means we worked the result out ourselves from the confirmed final score, either because the bookmaker never flags that kind of market or because its flags disagree with the score on a market where only one answer is possible; in that case its flags are not passed on. What we settle, by sport. Football: the 1X2 result, double chance, draw no bet, both teams to score, which side scores first, match goals and Asian handicaps of every line type, all on the regular-time score; half results (score of that half); total cards, only for a match whose cards were all yellow, all shown on the pitch, with incidents and statistics in agreement; total corners, from the whole-match statistics after a finish in regular time. Basketball: winner, point spread and game total, read from the final score with overtime, provided the regulation score would give the same answer; 1st-quarter and half winners on that period’s score (quarters 1–2 or 3–4 in a quarters game), but a half is not settled when it ends level; for a quarters game the source’s 1st-half flag follows the first quarter alone, so we serve our own settlement instead. Ice hockey: the two-way winner on the final score with overtime and shoot-out, the three-way result on regulation, goal totals per period, and match goal totals when regulation and final score agree. Tennis: match and set winners of a completed match (retirements and walkovers excluded). In play (`live`), only markets whose line spans the whole match or period are settled: a smaller football set (1X2, double chance, draw no bet, both teams to score, match goals, half results), basketball winner, spread and total, and the tennis match winner. An in-play Asian handicap, next goal, cards and corners are left alone. Null while nobody has settled it. Since 2026-11-12; beyond football half lines since 2026-12-05.
 	SettledBy *OddsSettledBy `json:"settledBy"`
 }
 
@@ -5422,7 +5422,7 @@ type LiveWireTeam struct {
 	Name string `json:"name"`
 }
 
-// Which tracking data a fixture holds. In football: a ball track and events recorded live (goals, shots, cards, set pieces, the flow of play), completed after the final whistle by the full event list including passes and positions, and since 2026-11-23 a timeline recorded live. In tennis: a live ball track and tracked events covering every serve and every point, and since 2026-11-23 a live match timeline. In basketball: a live timeline with shot spots and events read after the match. In ice hockey: a live timeline showing where the shots came from. In darts (since 2026-11-13): a live timeline of every dart and every visit. In table tennis (since 2026-11-24): a live timeline with every point and each game won. In American football (since 2026-11-24): a live timeline of every play with the ball’s spot, down and distance. In baseball (since 2026-11-27): a live timeline of every pitch and play, without positions. History starts on 2026-11-07 for every sport.
+// Which tracking data a fixture holds. In football: a ball track and events recorded live (goals, shots, cards, set pieces, the flow of play), completed after the final whistle by the full event list including passes and positions, and since 2026-11-23 a timeline recorded live. In tennis: a live ball track and tracked events covering every serve and every point, and since 2026-11-23 a live match timeline. In basketball: a live timeline with shot spots and events read after the match. In ice hockey: a live timeline showing where the shots came from. In darts (since 2026-11-13): a live timeline of every dart and every visit. In table tennis (since 2026-11-24): a live timeline with every point and each game won. In American football (since 2026-11-24): a live timeline of every play with the ball’s spot, down and distance. In baseball (since 2026-11-27): a live timeline of every pitch and play, without positions. History starts on 2026-11-07.
 type TrackingSummary struct {
 	// Fixture id issued by DataSportsAPI.
 	FixtureID int64 `json:"fixtureId"`
@@ -5769,7 +5769,7 @@ type WsSnapshot struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// Sent when a single fixture changes. On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}), every delta concerns a fixture the channel already sent you, either in its snapshot or as a `fixture` frame, and a fixture that drops out of the channel (finished, canceled) receives one final delta reporting that. Deltas cover both live-feed updates and the corrections a board refresh produces. A score that goes DOWN (a goal disallowed, a basket corrected) is passed on as soon as the source sends it, exactly like a rise; when the source briefly re-sends an older score and then restores the right one, you receive both deltas (since 2026-11-18 — before that a drop was held for up to 1.5 s and such flaps were swallowed). A REST refetch of /fixtures/{id} may still be a few seconds ahead, so resync from time to time if you need exact values.
+// Sent when a single fixture changes. On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}), every delta concerns a fixture the channel already sent you, either in its snapshot or as a `fixture` frame, and a fixture that drops out of the channel (finished, canceled) receives one final delta reporting that. Deltas cover both live-feed updates and the corrections a board refresh produces. Since 2026-12-07 a step backwards (a score that goes DOWN, an earlier period, a finished match in play again) waits for a second look: about a second after it comes in, the event is read again, and only if that read agrees (a goal disallowed, a basket corrected) is the delta sent, roughly a second later than it used to be; if the read disagrees, or the source reverts first, you get nothing. A match that goes back twice inside 10 minutes to a state it had already left (same scores on both sides, same period) counts as flapping: none of those returns is sent until it has stayed quiet for 10 minutes. Rising scores and periods that move on are sent at once. REST, webhooks and the livescores and fixture:{id} deltas apply the same check. A REST refetch of /fixtures/{id} may still be a few seconds ahead, so resync from time to time if you need exact values.
 type WsDelta struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -5813,7 +5813,7 @@ type WsSubscribed struct {
 	Replayed int64 `json:"replayed"`
 }
 
-// On fixture:{id} channels for fixtures in play: the list of match events (goals, cards, substitutions, VAR decisions, periods, …) has changed. Because the live feed contains no events, the server pulls them from REST: 2 s after every change of score, red card or period, then again 10, 20, 45 and 90 s later, and every 10 s throughout play, since cards and substitutions trigger no signal (this schedule has applied since 2026-11-20). Most of the delay you still see is the source’s own: a goal shows up in its event list only 18–33 s once the score has moved. A frame goes out only when the list differs. A disallowed goal shows up in `changes.removed`, and only after REST has confirmed it. Each frame holds the complete list, so missing one does no harm; fetch GET /v2/fixtures/{id}/events for the state before the first frame arrives.
+// On fixture:{id} channels for fixtures in play: the list of match events (goals, cards, substitutions, VAR decisions, periods, …) has changed. Because the live feed contains no events, the server pulls them from REST: 2 s after every change of score, red card or period, then again 10, 20, 45 and 90 s later, and every 10 s throughout play, since cards and substitutions trigger no signal (this schedule has applied since 2026-11-20). On a fixture someone subscribes to or covers with a webhook, a goal, a card, a board showing added time or a finished VAR check also triggers an immediate read and one every second for 20 s, then every 3 s up to a minute and every 5 s up to 3 minutes until the event is listed (since 2026-12-10). A `finalResultOnly` fixture skips the 10 s cycle: its events are read after a change, and as soon as any other read finds new ones. A frame goes out only when the list differs. A disallowed goal shows up in `changes.removed`, and only after REST has confirmed it. Each frame holds the complete list, so missing one does no harm; fetch GET /v2/fixtures/{id}/events for the state before the first frame arrives.
 type WsEvents struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -5847,7 +5847,7 @@ type WsStatistics struct {
 	Statistics Statistics `json:"statistics"`
 }
 
-// On fixture:{id} channels for fixtures in play: the lineups have changed. The frame carries the whole object that GET /v2/fixtures/{id}/lineups returns, including each player’s statistics. While someone is subscribed the server checks every 10 s (every 30 s before 2026-11-18), stopping once the lineups are confirmed and have stayed the same for 10 minutes. Substitutions are delivered as events instead.
+// On fixture:{id} channels for fixtures in play: the lineups have changed. The frame carries the whole object that GET /v2/fixtures/{id}/lineups returns, including each player’s statistics. While someone is subscribed the server checks every 10 s (every 30 s before 2026-11-18) and stops once the lineups are confirmed and have not changed for 10 minutes. Since 2026-12-06, a frame that would only bring new player statistics, rating or ratingVersions waits until a minute has passed since the fixture's previous lineups frame and then carries the latest copy. A change to the line-up itself (a substitution, a position, basketball's inPlay, confirmation) is not held back. Substitutions are delivered as events instead.
 type WsLineups struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -5983,7 +5983,7 @@ type WsRaceResults struct {
 	Results []RaceResult `json:"results"`
 }
 
-// On odds:{fixtureId}: prices have moved (available since 2026-11-04). Price changes, both in-play and pre-match, come from the source’s live odds feed and reach you within roughly a second. Suspensions, newly added markets and settlement flags rely on a REST re-read, every 30 s during the match and every 2 minutes beforehand (for fixtures ranked past the first 50 followed, every 2 minutes in play and 10 before; past 200, no frames at all until a slot frees, so read REST meanwhile). Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
+// On odds:{fixtureId}: prices have moved (available since 2026-11-04). Price changes, both in-play and pre-match, come from the source’s live odds feed and reach you within roughly a second. Suspensions, newly added markets and settlement flags rely on a REST re-read, every 30 s during the match and every 2 minutes beforehand (for fixtures ranked past the first 50 followed, every 2 minutes in play and 10 before; beyond rank 200, a re-read each 5 minutes during the match and each 30 ahead of it, with price moves still within about a second at any rank; past the 1,000th, no odds frames until a slot frees, so read REST meanwhile). Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
 type WsOdds struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6063,7 +6063,7 @@ const (
 	WsTrackedEventSportBaseball         WsTrackedEventSport = "baseball"
 )
 
-// On tracking:{fixtureId} (since 2026-11-13): one timeline event — basketball, ice hockey and darts, football and tennis since 2026-11-23, table tennis and American football since 2026-11-24 — roughly 5 seconds after the moment in the first three and about a second in the others (about 4 – 8 a minute in basketball, about 25 – 30 in darts). With upsert, add it or overwrite the one under the same key (a revision; earlier positions in a period can shift once its shots show which way the side attacks); with remove, the source has withdrawn it. Start from the snapshot’s timeline and apply every frame by key.
+// On tracking:{fixtureId} (since 2026-11-13): one timeline event — basketball, ice hockey and darts; since 2026-11-23 also football and tennis; since 2026-11-24 table tennis and American football; since 2026-11-27 baseball, pitch by pitch — roughly 5 seconds after the moment in the first three (about 4 – 8 a minute in basketball, about 25 – 30 in darts), some 1–2 seconds in football and tennis (a few a minute) and about a second in table tennis and American football. With upsert, add it or overwrite the one under the same key (a revision; earlier positions in a period can shift once its shots show which way the side attacks); with remove, the source has withdrawn it. Start from the snapshot’s timeline and apply every frame by key.
 type WsTimelineEvent struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6218,7 +6218,7 @@ const (
 	PlayerMissingReasonInjury PlayerMissingReason = "injury"
 	// He was suspended.
 	PlayerMissingReasonSuspension PlayerMissingReason = "suspension"
-	// Any other reason.
+	// Any other reason, or the source gave none.
 	PlayerMissingReasonOther PlayerMissingReason = "other"
 )
 
@@ -6290,9 +6290,9 @@ type FinishType string
 const (
 	// Settled in regulation time; this is also the normal ending for any sport played in sets, frames or games.
 	FinishTypeRegular FinishType = "regular"
-	// Settled in overtime, extra time or extra innings (shown upstream as “AET”).
+	// Settled in overtime, extra time or extra innings.
 	FinishTypeOvertime FinishType = "overtime"
-	// Settled by a penalty shoot-out (shown upstream as “AP”).
+	// Settled by a penalty shoot-out.
 	FinishTypePenalties FinishType = "penalties"
 	// Settled by a golden set, in volleyball.
 	FinishTypeGoldenSet FinishType = "goldenSet"
@@ -7880,7 +7880,7 @@ const (
 	OddsChangeUp OddsChange = "up"
 	// The price went down the last time it moved: the outcome is seen as more likely and pays out less.
 	OddsChangeDown OddsChange = "down"
-	// No movement since the price opened, or the direction is unknown.
+	// The price has not moved since we first read it, or which way it moved is unknown. For the movement since the market opened, compare with openingDecimal.
 	OddsChangeNone OddsChange = "none"
 )
 
@@ -8686,7 +8686,7 @@ const (
 	TrackingCoordinatesRink TrackingCoordinates = "rink"
 	// American football (since 2026-11-24): yards along the field, 0 at the home goal line and 100 at the away one, for the whole game, so 50 is midfield; the end zones run from −10 to 0 and from 100 to 110. Player frames (since 2026-11-26) add y, 0–100 across the field. Timeline positions stay null; a play’s spot is in TimelineEvent.americanFootball.spot.
 	TrackingCoordinatesField TrackingCoordinates = "field"
-	// Darts (since 2026-11-13): there are no positions at all, so every position is null. Each throw tells you which bed it hit instead (TimelineEvent.darts).
+	// Darts (since 2026-11-13) and table tennis (since 2026-11-24): there are no positions at all, so every position is null. A dart tells you which bed it hit instead (TimelineEvent.darts), and a table tennis point the score it left (TimelineEvent.tableTennis).
 	TrackingCoordinatesNone TrackingCoordinates = "none"
 )
 
@@ -9233,7 +9233,7 @@ type FixturesWinProbabilitySourceResponse struct {
 	Data WinProbability `json:"data"`
 }
 
-// count, team (basketball only)
+// count, plus team or player in basketball, whichever the request named
 type FixturesShotmapMeta struct {
 	Count *int64  `json:"count,omitempty"`
 	Team  *string `json:"team,omitempty"`
@@ -9510,7 +9510,7 @@ type TeamsGetResponse struct {
 	Data TeamDetail `json:"data"`
 }
 
-// type, page, count, hasNextPage
+// type, discipline (when given), page, count, hasNextPage
 type TeamsFixturesMeta struct {
 	Type        *string `json:"type,omitempty"`
 	Page        *int64  `json:"page,omitempty"`

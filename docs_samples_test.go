@@ -85,6 +85,15 @@ func _() {
 	_, _ = res, err
 }
 
+// fixtures.changed
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var since string
+	res, err := client.Fixtures.Changed(ctx, &datasportsapi.FixturesChangedParams{Since: since})
+	_, _ = res, err
+}
+
 // fixtures.mainEvents
 func _() {
 	ctx := context.Background()

@@ -260,6 +260,19 @@ func (s *FixturesService) Trending(ctx context.Context, params *FixturesTrending
 	return out, nil
 }
 
+// Changed calls GET /v2/fixtures/changed: Changed fixtures.
+//
+// Plans: free, starter, pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/fixtures/changed/
+func (s *FixturesService) Changed(ctx context.Context, params *FixturesChangedParams) (*FixturesChangedResponse, error) {
+	out := new(FixturesChangedResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/changed", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MainEvents calls GET /v2/fixtures/main-events: MMA main events.
 //
 // Plans: free, starter, pro, business, enterprise.
@@ -2910,7 +2923,7 @@ type FixturesListParams struct {
 	Category *int64
 	// two-letter Country.code (EN, ES, US …; case-insensitive), used together with sport — returns the date’s fixtures from that country’s categories in the sport, on a single page. Available since 2026-11-04.
 	Country *string
-	// only when sport is the sole filter: page index 0–99 (defaults to 0), each page covering 10 leagues. Page n holds what the cursor walk reaches after n steps: the same leagues, with leagues that have no fixture that day skipped, so a deep page takes as long to build as walking there. Numbered paging ends at page 99, that is 1,000 leagues, fewer than a busy football day holds; cursor has neither limit and gets to the last league of any day. Default: 0.
+	// only when sport is the sole filter: page index 0–99 (defaults to 0), each page covering 10 leagues. Page n holds what the cursor walk reaches after n steps: the same leagues, with leagues that have no fixture that day skipped, so a deep page takes as long to build as walking there. Numbered paging ends at page 99, that is 1,000 leagues, fewer than a busy football day holds; cursor has neither limit and gets to the last league of any day, and reading a whole day by cursor makes each step read only its own page. Default: 0.
 	Page *int64
 	// the meta.nextCursor of the previous page, used instead of page with sport alone or with no filter at all. A cursor works for one hour and only with the sport and date it came from. Available since 2026-11-23.
 	Cursor *string
@@ -3041,6 +3054,36 @@ func (p *FixturesTrendingParams) query() url.Values {
 	q.Set("country", p.Country)
 	if p.Sport != nil {
 		q.Set("sport", *p.Sport)
+	}
+	return q
+}
+
+// FixturesChangedParams holds the query parameters of Changed (GET /v2/fixtures/changed). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type FixturesChangedParams struct {
+	// ISO 8601 instant, exclusive: only fixtures changed after it; at most 7 days back. Required.
+	Since string
+	// sport slug: only that sport's fixtures. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	Sport *string
+	// the previous page's meta.nextCursor, sent with the same since and sport.
+	Cursor *string
+	// fixtures per page, 1–100 (default 50). Default: 50.
+	Limit *int64
+}
+
+func (p *FixturesChangedParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("since", p.Since)
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
 	}
 	return q
 }

@@ -16,10 +16,12 @@ type Fixture struct {
 	Status Status `json:"status"`
 	// Kick-off time. Holds the scheduled start until the source logs the actual kick-off, which then takes its place (the live feed delivers it a few minutes after play begins). Since 2026-11-30 a planned time the source still has ahead of now, while its own clock already runs the first period, gives way to the moment that period began, during the match and after it. Identical across all endpoints and WebSocket deltas. Matches from before 1970 have one too (they read null until 2026-11-23).
 	StartTime *string `json:"startTime"`
-	// When a finished match ended. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). Cricket matches take the end as the source records it. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence. Before 2026-12-01 it could hold the source’s scheduled end, even ahead of the finish (a one-day international that was over early still read 16:00Z). A match spread over several days, such as a cricket Test, shows up in /v2/fixtures?date= for each day between startTime and endTime. Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
+	// When a finished match ended. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). Cricket matches take the end as the source records it. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence. Before 2026-12-01 it could hold the source’s scheduled end, even ahead of the finish (a one-day international that was over early still read 16:00Z). Fixtures saved before 2026-11-26 read null until they are fetched again. Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
 	// The last moment the result moved. Counted: the score (`current` of homeScore / awayScore), the status (type or code), the winner and the result note, so goals, new periods, the final, a postponement and any later correction, however late. Re-reading a match without those fields changing leaves it alone. A fixture first seen already settled (finished, postponed, …) takes the time of the source copy we read. Null for a match that has not started and never changed status, or when the time is unknown; a finished match untouched for 8 days shows its endTime. GET /v2/fixtures/changed lists what moved since an instant. Since 2026-12-10.
 	UpdatedAt *string `json:"updatedAt"`
+	// When the source plans the match to finish: for cricket, the close of play on the last scheduled day (about four hours after the start for a T20, five days for a Test). It is the source's figure and may stay as planned after an early finish or be set to the real finish. /v2/fixtures?date= lists the fixture on every day from startTime to scheduledEndTime, the way the source lists and counts it, so a Test shows on all five days (before, during and after play) and a T20 that starts before midnight on both of its days. Null when the source gives none (every sport but cricket for now), in which case the fixture appears on its start day only, and on a later day just while it is still going or finished after midnight. Available since 2026-12-11.
+	ScheduledEndTime *string `json:"scheduledEndTime"`
 	// Competition the fixture belongs to. Since 2026-11-29 a one-off event that the source runs without a league (tennis exhibitions such as "Exhibition Games" or "Match for Africa", category "Exhibition", and some minor regional football) comes with a league made from that event: an id, name, category and priority of its own, and image null. /v2/leagues/{id} returns its profile; seasons, standings and every other league endpoint give 404 for it, because the source keeps none. season and round stay null where the source has none. league is null only for a fixture that the source files under no competition at all.
 	League *LeagueRef `json:"league"`
 	// The season the source places the fixture in. When a league runs a competition of its own within its season, those games sit in that competition's season: NBA Cup group games belong to "NBA Cup 2026" with its group tables, and the conference and division tables stay with the regular season. /v2/leagues/{id}/seasons lists both.
@@ -46,6 +48,10 @@ type Fixture struct {
 	Home *TeamRef `json:"home"`
 	// The away team. Null until that slot is settled (for instance a "WQF1" placeholder from the source).
 	Away *TeamRef `json:"away"`
+	// While the home side is still undecided (home is null): the label the source shows for that slot, such as "C1" (winner of group C) or "W45 (Euro)" (winner of match 45). Display text, never a key. It turns null as soon as a team is set; a fixture stored before 2026-12-11 stays null until it is read again. Available since 2026-12-11.
+	HomePlaceholder *string `json:"homePlaceholder"`
+	// Label of the away slot while that side is undecided, as for homePlaceholder. Available since 2026-12-11.
+	AwayPlaceholder *string `json:"awayPlaceholder"`
 	// Doubles in tennis, padel, badminton and table tennis: the two players who make up the home pair, ordered as the source gives them. Each of them is a competitor in their own right (a TeamRef of kind individual, at /v2/teams/{id}, with the id their singles matches and rankings use). Null for a single competitor or a team, for a side still to be decided, and when the source’s answer leaves the players out (some lists, and fixtures stored before 2026-11-23 that have not been read since). Available since 2026-11-23.
 	HomeMembers []TeamRef `json:"homeMembers"`
 	// The two players of the away pair, on the same terms as homeMembers. Available since 2026-11-23.
@@ -74,7 +80,7 @@ type Fixture struct {
 	HomeRanking *int64 `json:"homeRanking"`
 	// Ranking of the away side; see homeRanking. Available since 2026-11-18.
 	AwayRanking *int64 `json:"awayRanking"`
-	// MMA fixture lists only: where the home fighter sits in his division today, as of the list's latest refresh (0 is the champion). After the bout this can drift away from `homeRanking`, the rank he held on fight night. Null on /v2/fixtures/{id} (which keeps the fight-night rank), in other sports and for a fighter with no rank. Available since 2026-11-25.
+	// MMA fixture lists only: where the home fighter sits in his division today (0 is the champion), taken from the newest list answer that mentioned him. Since 2026-12-11 a list read earlier than that answer, a past day for instance, shows the same current rank instead of the one from the day it was read. After the bout this can drift away from `homeRanking`, the rank he held on fight night. Null on /v2/fixtures/{id} (which keeps the fight-night rank), in other sports and for a fighter with no rank. Available since 2026-11-25.
 	HomeCurrentRanking *int64 `json:"homeCurrentRanking"`
 	// Today's division rank of the away fighter; see homeCurrentRanking. Available since 2026-11-25.
 	AwayCurrentRanking *int64 `json:"awayCurrentRanking"`
@@ -175,6 +181,10 @@ type FixtureSummary struct {
 	Home *FixtureSummaryHome `json:"home"`
 	// The away side, in the same form as home.
 	Away *FixtureSummaryAway `json:"away"`
+	// The source’s label for the home slot while that side is undecided (home null), identical to Fixture.homePlaceholder; it becomes null when a team is set. Available since 2026-12-11.
+	HomePlaceholder *string `json:"homePlaceholder"`
+	// Label of the away slot while that side is undecided, as for homePlaceholder. Available since 2026-12-11.
+	AwayPlaceholder *string `json:"awayPlaceholder"`
 	// Start time, in UTC.
 	StartTime *string `json:"startTime"`
 	// Where the match stands, the same value as Fixture.status.type.
@@ -227,10 +237,12 @@ type Status struct {
 type ScoreSide struct {
 	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Once a match is under way neither side is null: a side still waiting for its first score reads 0 (since 2026-11-24; earlier, lists and frames could show null). Before the start, for fights (MMA keeps no score) and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current"`
-	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total). When the source’s breakdown is complete the values sum to `current`; it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map). What a key holds depends on how closely the source covers the match, not on the title, and Fixture.matchFormat.periodScores tells which: gamesWon stores 1 for each game a side won and 0 for the rest (games not played count as 0, through period5 in a best of 3); inGame stores the game's own score — the rounds the side took on that Counter-Strike map (13 / 6; when a map runs into overtime the source’s number may fall below the real round count, e.g. 13 against 15 on a map /games gives as 13–16), or its kills in a Dota 2 or League of Legends game, so those do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
+	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total; and a football or futsal side with only an extra-time total is given `overtime` instead of `extra1` / `extra2`). When the source’s breakdown is complete the values sum to `current`, and where the source corrects a period a value can be negative so the sum still holds (period1 2 and period2 -1 for a `current` of 1); it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map). What a key holds depends on how closely the source covers the match, not on the title, and Fixture.matchFormat.periodScores tells which: gamesWon stores 1 for each game a side won and 0 for the rest (games not played count as 0, through period5 in a best of 3); inGame stores the game's own score — the rounds the side took on that Counter-Strike map (13 / 6; when a map runs into overtime the source’s number may fall below the real round count, e.g. 13 against 15 on a map /games gives as 13–16), or its kills in a Dota 2 or League of Legends game, so those do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
 	Periods map[string]float64 `json:"periods"`
 	// Tennis: points won in each set’s tie-break, using the same keys as `periods` (e.g. { "period2": 7 }).
 	TieBreaks map[string]float64 `json:"tieBreaks"`
+	// The periods this side did not get to play although the match reached them, in match order and keyed like `periods`; the source marks them with an "X". Baseball: when the home team is ahead entering the ninth’s bottom half (or that of an extra inning) it skips its turn at bat, and the list reads ["period9"]; the source can flag it as soon as that inning starts. The matching `periods` value is 0 or absent, so this list is what tells "did not bat" from "scored 0". An empty list means none; null on fixtures stored before 2026-12-11 until they are read again. A WebSocket delta sends the whole list whenever it changes. Available since 2026-12-11.
+	UnplayedPeriods []PeriodKey `json:"unplayedPeriods"`
 	// Score when regulation time ended, if the source provides it.
 	NormalTime *float64 `json:"normalTime"`
 	// Goals converted in a penalty shoot-out. In ice hockey and floorball the shoot-out winner gets 1 here and the loser 0, in line with the single goal added to `current`.
@@ -478,6 +490,8 @@ type FixturePatchDurations struct {
 type ScoreSidePatch struct {
 	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Before the start, and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current,omitempty"`
+	// The periods this side did not get to play although the match reached them, in match order and keyed like `periods`; the source marks them with an "X". Baseball: when the home team is ahead entering the ninth’s bottom half (or that of an extra inning) it skips its turn at bat, and the list reads ["period9"]; the source can flag it as soon as that inning starts. The matching `periods` value is 0 or absent, so this list is what tells "did not bat" from "scored 0". An empty list means none; null on fixtures stored before 2026-12-11 until they are read again. A WebSocket delta sends the whole list whenever it changes. Available since 2026-12-11.
+	UnplayedPeriods []PeriodKey `json:"unplayedPeriods,omitempty"`
 	// Score when regulation time ended, if the source provides it.
 	NormalTime *float64 `json:"normalTime,omitempty"`
 	// Goals converted in a penalty shoot-out. In ice hockey and floorball the shoot-out winner gets 1 here and the loser 0, in line with the single goal added to `current`.
@@ -661,7 +675,7 @@ type Round struct {
 	Name *string `json:"name"`
 	// Tells apart rounds that share a number across different phases. When present, include it in /fixtures requests.
 	Slug *string `json:"slug"`
-	// An additional qualifier (e.g. "Qualification"); send it to /fixtures along with slug.
+	// An additional qualifier (e.g. "Qualification"); send it to /fixtures along with slug. Where /rounds derives the list from the season’s fixtures, a qualifying-event round (Fixture.stage ends in "Qualifying") carries "Qualification" and is separate from the main draw round that shares its number and slug (a badminton case, since 2026-12-11). Requested without a prefix, that number and slug still gives the round without one.
 	Prefix *string `json:"prefix"`
 }
 
@@ -1079,6 +1093,8 @@ type MissingPlayer struct {
 	Description *string `json:"description"`
 	// Anticipated return time, if known.
 	ExpectedReturnAt *string `json:"expectedReturnAt"`
+	// NFL only: how the league’s injury report lists him (out, questionable, injuredReserve, physicallyUnableToPerform; the values seen so far). It is finer than `availability`, which gives `out` to someone ruled out of this game and to someone on injured reserve alike. Null outside the NFL, when no status is given, and on lineups stored before 2026-12-11. Available since 2026-12-11.
+	InjuryStatus *InjuryStatus `json:"injuryStatus"`
 }
 
 // A coach or other staff member named with a side’s lineup.
@@ -1142,7 +1158,7 @@ type StatSide struct {
 
 // Something that happened during a match. As with all timeline lists, entries run oldest first (chronological order).
 type Incident struct {
-	// This event's identifier inside its fixture. Opaque: compare keys, never parse them. REST and the WebSocket events frames hand out the same value (`KeyedIncident.key`); if the source fixes the minute, the player or the detail, the key is unchanged and the frame reports an update, not a fresh event. Available since 2026-12-09; events of fixtures stored earlier keep an older key shape until they are read again.
+	// This event's identifier inside its fixture. Opaque: compare keys, never parse them. REST and the WebSocket events frames hand out the same value (`KeyedIncident.key`); if the source fixes the minute, the player or the detail, the key is unchanged and the frame reports an update, not a fresh event. From 2026-12-11 the key also survives a deletion and re-entry as a fresh record, provided type, side and players match and, outside substitutions, so does the detail. Available since 2026-12-09; events of fixtures stored earlier keep an older key shape until they are read again.
 	Key string `json:"key"`
 	// Category of the event.
 	Type IncidentType `json:"type"`
@@ -1216,7 +1232,7 @@ type Incident struct {
 
 // An incident paired with its stable key, as used in events frames.
 type KeyedIncident struct {
-	// Opaque identifier of the incident within its fixture, identical to `incident.key`; never parse it. A corrected minute, player or detail keeps the key and lands in `changes.updated`; an event the source withdraws lands in `changes.removed`. Available since 2026-12-09 (before it was built from type, side and minute, so a corrected minute meant a new key).
+	// Opaque identifier of the incident within its fixture, identical to `incident.key`; never parse it. A corrected minute, player or detail keeps the key and lands in `changes.updated`, and since 2026-12-11 so does an event the source enters again as a fresh record; an event the source withdraws lands in `changes.removed`. Available since 2026-12-09 (before it was built from type, side and minute, so a corrected minute meant a new key).
 	Key string `json:"key"`
 	// The match event itself. As with all timeline lists, entries run oldest first (chronological order).
 	Incident Incident `json:"incident"`
@@ -2442,17 +2458,17 @@ type StandingsRow struct {
 	Draws *int64 `json:"draws"`
 	// Total losses, overtime and shoot-out defeats included, so wins + draws + losses = played. In tables where the source counts regulation losses only and keeps the overtime ones apart (the NHL seasons 2013/14 to 2020/21), we add the two together (fixed on 2026-11-23).
 	Losses *int64 `json:"losses"`
-	// Ice hockey only: every win that came after regulation, overtime and shoot-out together, in every table (since 2026-12-04; before that, tables that count shoot-outs separately, the KHL and the NHL’s league table, held overtime wins alone here). Where both columns are filled, regulationWins + overtimeWins gives wins, and overtimeWins − shootoutWins the wins in overtime proper. Null where no figure is listed.
+	// Ice hockey only: every win that came after regulation, overtime and shoot-out together, in every table (since 2026-12-04; before that, tables that count shoot-outs separately, the KHL and the NHL’s league table, held overtime wins alone here). Where both columns are filled, regulationWins + overtimeWins gives wins, and overtimeWins − shootoutWins the wins in overtime proper. When a table lacks this column, the team’s figure is copied from a sibling table of that season covering identical games (since 2026-12-11 the NHL’s conference and division tables borrow from its league table), and our computed home / away tables work it out by counting matches. Stays null where the source has no overtime split for the season.
 	OvertimeWins *int64 `json:"overtimeWins"`
 	// Ice hockey only: every defeat after regulation, overtime and shoot-out together (the NHL’s OTL column, worth a point each), in every table: the NHL’s league, conference and division tables, the home / away tables we compute, and the KHL’s as well. Where both columns are filled, regulationLosses + overtimeLosses gives losses, and overtimeLosses − shootoutLosses the defeats in overtime proper.
 	OvertimeLosses *int64 `json:"overtimeLosses"`
-	// Ice hockey only: wins decided in regulation time, without overtime or a shoot-out, where the source’s table carries the figure (the NHL’s league table, though not its conference or division tables, as well as the KHL, SHL, AHL and the Champions Hockey League, …; also our computed home / away tables when the matches reproduce the source’s figures). Null elsewhere. Available since 2026-11-18.
+	// Ice hockey only: wins decided in regulation time, without overtime or a shoot-out, where the source’s table carries the figure (the KHL, SHL, AHL, the Champions Hockey League and the NHL’s league table, …) or where wins less overtime-plus-shoot-out wins gives it (the NHL’s 2013/14–2020/21 league tables, since 2026-12-11). When a table lacks this column, the team’s figure is copied from a sibling table of that season covering identical games (since 2026-12-11 the NHL’s conference and division tables borrow from its league table), and our computed home / away tables work it out by counting matches. Stays null where the source has no overtime split for the season. Available since 2026-11-18.
 	RegulationWins *int64 `json:"regulationWins"`
-	// Ice hockey only: defeats within regulation time, for tables in which the source gives the figure (the NHL’s L column; its OTL column is `overtimeLosses`), or gives them as its losses (the NHL seasons 2013/14 to 2020/21, since 2026-11-23). Null elsewhere. Available since 2026-11-18.
+	// Ice hockey only: defeats within regulation time, for tables in which the source gives the figure (the NHL’s L column; its OTL column is `overtimeLosses`), or uses them as its plain losses column (NHL 2013/14 to 2020/21, since 2026-11-23). When a table lacks this column, the team’s figure is copied from a sibling table of that season covering identical games (since 2026-12-11 the NHL’s conference and division tables borrow from its league table), and our computed home / away tables work it out by counting matches. Stays null where the source has no overtime split for the season. Available since 2026-11-18.
 	RegulationLosses *int64 `json:"regulationLosses"`
-	// Ice hockey only: shoot-out wins, where the source’s table counts them separately (the KHL, the NHL’s league table). In the NHL’s league table of 2013/14–2020/21 (since 2026-12-10) the table lists just the overtime-only and the overtime-plus-shoot-out results, so the shoot-out figure is derived by subtraction. They are part of `overtimeWins` too, so subtract them from it to get the wins in overtime proper. Null elsewhere. Available since 2026-11-18.
+	// Ice hockey only: shoot-out wins, where the source’s table counts them separately (the KHL, the NHL’s league table). In the NHL’s league table of 2013/14–2020/21 (since 2026-12-10) the table lists just the overtime-only and the overtime-plus-shoot-out results, so the shoot-out figure is derived by subtraction. They are part of `overtimeWins` too, so subtract them from it to get the wins in overtime proper. When a table lacks this column, the team’s figure is copied from a sibling table of that season covering identical games (since 2026-12-11 the NHL’s conference and division tables borrow from its league table), and our computed home / away tables work it out by counting matches. Stays null where the source has no overtime split for the season. Available since 2026-11-18.
 	ShootoutWins *int64 `json:"shootoutWins"`
-	// Ice hockey only: shoot-out losses, where the source’s table counts them separately (the KHL, the NHL’s league table). In the NHL’s league table of 2013/14–2020/21 (since 2026-12-10) the table lists just the overtime-only and the overtime-plus-shoot-out results, so the shoot-out figure is derived by subtraction. Because `overtimeLosses` includes shoot-out defeats, subtract shootoutLosses from overtimeLosses to get the defeats in overtime proper. Null elsewhere. Available since 2026-11-18.
+	// Ice hockey only: shoot-out losses, where the source’s table counts them separately (the KHL, the NHL’s league table). In the NHL’s league table of 2013/14–2020/21 (since 2026-12-10) the table lists just the overtime-only and the overtime-plus-shoot-out results, so the shoot-out figure is derived by subtraction. Because `overtimeLosses` includes shoot-out defeats, subtract shootoutLosses from overtimeLosses to get the defeats in overtime proper. When a table lacks this column, the team’s figure is copied from a sibling table of that season covering identical games (since 2026-12-11 the NHL’s conference and division tables borrow from its league table), and our computed home / away tables work it out by counting matches. Stays null where the source has no overtime split for the season. Available since 2026-11-18.
 	ShootoutLosses *int64 `json:"shootoutLosses"`
 	// How much the team has scored — goals, points, runs, sets, … depending on the table’s `scoreUnit`.
 	ScoresFor *float64 `json:"scoresFor"`
@@ -2607,7 +2623,11 @@ type SearchFixture struct {
 	Home *TeamRef `json:"home"`
 	// The away side; null until it has been determined.
 	Away *TeamRef `json:"away"`
-	// Competition the match belongs to; null if our data source does not name one.
+	// The source’s label for the home slot while that side is undecided (home null), identical to Fixture.homePlaceholder; it becomes null when a team is set. Available since 2026-12-11.
+	HomePlaceholder *string `json:"homePlaceholder"`
+	// Label of the away slot while that side is undecided, as for homePlaceholder. Available since 2026-12-11.
+	AwayPlaceholder *string `json:"awayPlaceholder"`
+	// The competition; null when the source names none. For a one-off competition with no league upstream (an exhibition, for example) it is the league record of its own that /v2/fixtures/{id} returns (since 2026-12-11).
 	League *LeagueRef `json:"league"`
 	// Planned start time in UTC; null if our data source does not provide one.
 	StartTime *string `json:"startTime"`
@@ -2627,7 +2647,7 @@ type TopPlayersCategory struct {
 // A single player on a leaderboard.
 type TopPlayerEntry struct {
 	Player *PlayerRef `json:"player"`
-	// The player’s team. Baseball leaderboards fill it from our team record (since 2026-11-23) and leave it null for a player who turned out for several teams that season.
+	// The player’s team. Baseball leaderboards fill it from our team record (since 2026-11-23). For a player the source lists with several teams in a season (a trade, or a move after it), a league leaderboard shows the team he finished that season with, as his own season statistics name it, and a team leaderboard shows that team (since 2026-12-11; boards stored earlier keep null until they refresh, within a day).
 	Team *TeamRef `json:"team"`
 	// This player’s figure for the ranked statistic, i.e. `statistics[statistic]`.
 	Value *float64 `json:"value"`
@@ -2789,7 +2809,7 @@ type PlayerLeagueSeasonsSeasons struct {
 // Statistics for one player in a given league, season and type.
 type PlayerStatistics struct {
 	Team *TeamRef `json:"team"`
-	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: appearances, minutesPlayed, goals, averageRating, expectedGoals, … — the complete football key list, with what each key measures, is under season statistic keys in this reference. Ratings are rounded to two decimal places.
+	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: appearances, minutesPlayed, goals, averageRating, expectedGoals, … — season statistic keys in this reference explain every football, rugby, cricket and volleyball key, the ranked ice hockey ones and American football’s returns and longest touchdowns; a key missing there passes through under the source’s own name). Cricket: a bowler’s best innings figures are the two counts `bowlingBestWickets` and `bowlingBestRuns` (since 2026-12-11. Ratings are rounded to two decimal places.
 	Statistics map[string]float64 `json:"statistics"`
 	// Football: how the season rating breaks down across parts of the game; null if the source gives no breakdown (other sports, or seasons that have no ratings). Since 2026-11-11.
 	RatingBreakdown *RatingBreakdown `json:"ratingBreakdown"`
@@ -2819,10 +2839,12 @@ type PlayerFixture struct {
 	Status Status `json:"status"`
 	// When the match starts: initially the planned time, swapped for the actual kick-off once our data source logs it (its live feed delivers this a few minutes after the start). Since 2026-11-30, should the source keep a planned time that is still to come while its clock has the first period going, the start of that period is served instead, live and once the match is over. Every endpoint and every WebSocket delta carries the same value.
 	StartTime *string `json:"startTime"`
-	// Same as on Fixture: when a finished match ended, from our own live record of the finish, else from the source’s last change when that sits within a believable match length after the start (cricket: the source’s own record); null for any fixture not finished and whenever the end is uncertain (until 2026-12-01 it could be the scheduled end). A cricket Test or other multi-day match is in the date lists for each day from startTime to endTime. Available since 2026-11-26.
+	// Same as on Fixture: when a finished match ended, from our own live record of the finish, else from the source’s last change when that sits within a believable match length after the start (cricket: the source’s own record); null for any fixture not finished and whenever the end is uncertain (until 2026-12-01 it could be the scheduled end). Available since 2026-11-26.
 	EndTime *string `json:"endTime"`
 	// The last moment the result moved, under the same rules as on Fixture; null when unknown. Since 2026-12-10.
 	UpdatedAt *string `json:"updatedAt"`
+	// When the source plans the match to finish: for cricket, the close of play on the last scheduled day (about four hours after the start for a T20, five days for a Test). It is the source's figure and may stay as planned after an early finish or be set to the real finish. /v2/fixtures?date= lists the fixture on every day from startTime to scheduledEndTime, the way the source lists and counts it, so a Test shows on all five days (before, during and after play) and a T20 that starts before midnight on both of its days. Null when the source gives none (every sport but cricket for now), in which case the fixture appears on its start day only, and on a later day just while it is still going or finished after midnight. Available since 2026-12-11.
+	ScheduledEndTime *string `json:"scheduledEndTime"`
 	// Competition the fixture belongs to. Since 2026-11-29 a one-off event that the source runs without a league (tennis exhibitions such as "Exhibition Games" or "Match for Africa", category "Exhibition", and some minor regional football) comes with a league made from that event: an id, name, category and priority of its own, and image null. /v2/leagues/{id} returns its profile; seasons, standings and every other league endpoint give 404 for it, because the source keeps none. season and round stay null where the source has none. league is null only for a fixture that the source files under no competition at all.
 	League *LeagueRef `json:"league"`
 	// The season the source places the fixture in. When a league runs a competition of its own within its season, those games sit in that competition's season: NBA Cup group games belong to "NBA Cup 2026" with its group tables, and the conference and division tables stay with the regular season. /v2/leagues/{id}/seasons lists both.
@@ -2849,6 +2871,10 @@ type PlayerFixture struct {
 	Home *TeamRef `json:"home"`
 	// The away side; null until it is known (our data source shows a placeholder such as "WQF1").
 	Away *TeamRef `json:"away"`
+	// While the home side is still undecided (home is null): the label the source shows for that slot, such as "C1" (winner of group C) or "W45 (Euro)" (winner of match 45). Display text, never a key. It turns null as soon as a team is set; a fixture stored before 2026-12-11 stays null until it is read again. Available since 2026-12-11.
+	HomePlaceholder *string `json:"homePlaceholder"`
+	// Label of the away slot while that side is undecided, as for homePlaceholder. Available since 2026-12-11.
+	AwayPlaceholder *string `json:"awayPlaceholder"`
 	// Doubles in tennis, padel, badminton and table tennis: the two players who make up the home pair, ordered as the source gives them. Each of them is a competitor in their own right (a TeamRef of kind individual, at /v2/teams/{id}, with the id their singles matches and rankings use). Null for a single competitor or a team, for a side still to be decided, and when the source’s answer leaves the players out (some lists, and fixtures stored before 2026-11-23 that have not been read since). Available since 2026-11-23.
 	HomeMembers []TeamRef `json:"homeMembers"`
 	// The two players of the away pair, on the same terms as homeMembers. Available since 2026-11-23.
@@ -2877,7 +2903,7 @@ type PlayerFixture struct {
 	HomeRanking *int64 `json:"homeRanking"`
 	// Ranking of the away side; see homeRanking. Available since 2026-11-18.
 	AwayRanking *int64 `json:"awayRanking"`
-	// MMA fixture lists only: where the home fighter sits in his division today, as of the list's latest refresh (0 is the champion). After the bout this can drift away from `homeRanking`, the rank he held on fight night. Null on /v2/fixtures/{id} (which keeps the fight-night rank), in other sports and for a fighter with no rank. Available since 2026-11-25.
+	// MMA fixture lists only: where the home fighter sits in his division today (0 is the champion), taken from the newest list answer that mentioned him. Since 2026-12-11 a list read earlier than that answer, a past day for instance, shows the same current rank instead of the one from the day it was read. After the bout this can drift away from `homeRanking`, the rank he held on fight night. Null on /v2/fixtures/{id} (which keeps the fight-night rank), in other sports and for a fighter with no rank. Available since 2026-11-25.
 	HomeCurrentRanking *int64 `json:"homeCurrentRanking"`
 	// Today's division rank of the away fighter; see homeCurrentRanking. Available since 2026-11-25.
 	AwayCurrentRanking *int64 `json:"awayCurrentRanking"`
@@ -4921,6 +4947,54 @@ type SeasonShotChart struct {
 	Spots []ShotSpot `json:"spots"`
 }
 
+// A single pitch out of a player’s season in one league (baseball), with its type, velocity, plate crossing, result, resulting count and, for a ball in play, where it ended up. The fields mean what they do on Pitch. Available since 2026-12-11.
+type SeasonPitch struct {
+	// Pitch number within the at-bat, from 1; a play between pitches reuses the preceding pitch’s number (0 before the first pitch).
+	Number *int64 `json:"number"`
+	// Hand the pitcher throws with.
+	PitcherHand *Handedness `json:"pitcherHand"`
+	// Side of the plate the batter stands on.
+	BatterHand *Handedness `json:"batterHand"`
+	// Kind of pitch; null for a play between pitches.
+	PitchType *PitchType `json:"pitchType"`
+	// Speed at release. Unit: kilometersPerHour.
+	SpeedKmh *float64 `json:"speedKmh"`
+	// Where the ball passed the plate, as MLB Statcast zones: 1 to 9 form the strike zone, a 3 × 3 grid whose first cell is the top left from the catcher’s viewpoint; 11 to 14 are the four outside areas.
+	Zone *int64 `json:"zone"`
+	// Result of the pitch; null for a play between pitches.
+	Outcome *PitchOutcome `json:"outcome"`
+	// The source’s own outcome code ("bB", "kKS", "oFO", …), for results that `other` leaves unnamed.
+	OutcomeCode *string `json:"outcomeCode"`
+	// Balls in the count once the pitch is recorded.
+	Balls *int64 `json:"balls"`
+	// Strikes in the count once the pitch is recorded.
+	Strikes *int64 `json:"strikes"`
+	// Outs in the half-inning once the pitch is recorded.
+	Outs *int64 `json:"outs"`
+	// `true` for a base hit.
+	Hit bool `json:"hit"`
+	// The ball in play, if there was one.
+	BattedBall *BattedBall `json:"battedBall"`
+	// Plate crossing point in MLB Gameday pitch-plot coordinates (pixels in its plate view, x towards the catcher’s right and y pointing down); null for a play between pitches and when the source lacks it.
+	Location *PlotPoint `json:"location"`
+	// Strike zone of the batter for this pitch, as the heights of its top and bottom edge above the ground in feet (MLB Statcast).
+	StrikeZone *SeasonPitchStrikeZone `json:"strikeZone"`
+	// Place where a batted ball was picked up, in MLB Gameday hit coordinates (pixels on its 250 × 250 field image, home plate about x 125, y 200), which is what a spray chart plots.
+	HitLocation *PlotPoint `json:"hitLocation"`
+}
+
+// SeasonPitchStrikeZone is a JSON object of the API.
+type SeasonPitchStrikeZone struct {
+	Top    float64 `json:"top"`
+	Bottom float64 `json:"bottom"`
+}
+
+// The pitches a baseball player batted against, or threw, across one league season; the basis of a season pitch map and spray chart. Available since 2026-12-11.
+type SeasonPitches struct {
+	// The season’s pitches in the order the source lists them: game by game, each game in sequence.
+	Pitches []SeasonPitch `json:"pitches"`
+}
+
 // One group of a league season’s group stage; today these are tennis round robins, the groups of the ATP and WTA Finals.
 type LeagueGroup struct {
 	// Group id issued by DataSportsAPI; pass it to GET /v2/leagues/{id}/groups/{groupId}/fixtures.
@@ -6638,6 +6712,28 @@ const (
 	MissingReasonOther MissingReason = "other"
 )
 
+// How an ongoing injury affects selection.
+type InjuryStatus string
+
+const (
+	// Unavailable until the expected return date.
+	InjuryStatusOut InjuryStatus = "out"
+	// Sidelined for the remainder of the season (outForSeason in the source, observed on NBA squads on 2026-10-25).
+	InjuryStatusOutForSeason InjuryStatus = "outForSeason"
+	// Listed on injured reserve by the league (NHL, NFL; injuredReserve in the source, first noticed on NHL squads on 2026-11-22): unavailable, and barred from returning until the list’s minimum stay has passed. Available since 2026-11-23.
+	InjuryStatusInjuredReserve InjuryStatus = "injuredReserve"
+	// NFL physically-unable-to-perform list: the player is off the active roster because of an injury that predates the season (seen among the absentees of NFL lineups from 2026-12-05 to 12-09). Available since 2026-12-11.
+	InjuryStatusPhysicallyUnableToPerform InjuryStatus = "physicallyUnableToPerform"
+	// Day to day; could feature in the next match.
+	InjuryStatusDayToDay InjuryStatus = "dayToDay"
+	// A doubt for the next match.
+	InjuryStatusDoubtful InjuryStatus = "doubtful"
+	// Listed as questionable for the next match, a smaller doubt than `doubtful` (the NFL’s injury report). Available since 2026-12-07.
+	InjuryStatusQuestionable InjuryStatus = "questionable"
+	// A status without a mapping yet; we log the source’s value.
+	InjuryStatusOther InjuryStatus = "other"
+)
+
 // What a support-staff member does.
 type SupportStaffRole string
 
@@ -7494,26 +7590,6 @@ const (
 	PrimaryPositionCenter PrimaryPosition = "center"
 	// A code outside that list; it is logged and mapped once seen.
 	PrimaryPositionOther PrimaryPosition = "other"
-)
-
-// The effect an ongoing injury has on selection.
-type InjuryStatus string
-
-const (
-	// Unavailable until the expected return date.
-	InjuryStatusOut InjuryStatus = "out"
-	// Sidelined for the remainder of the season (outForSeason in the source, observed on NBA squads on 2026-10-25).
-	InjuryStatusOutForSeason InjuryStatus = "outForSeason"
-	// Listed on injured reserve by the league (NHL, NFL; injuredReserve in the source, first noticed on NHL squads on 2026-11-22): unavailable, and barred from returning until the list’s minimum stay has passed. Available since 2026-11-23.
-	InjuryStatusInjuredReserve InjuryStatus = "injuredReserve"
-	// Day to day; could feature in the next match.
-	InjuryStatusDayToDay InjuryStatus = "dayToDay"
-	// A doubt for the next match.
-	InjuryStatusDoubtful InjuryStatus = "doubtful"
-	// Listed as questionable for the next match, a smaller doubt than `doubtful` (the NFL’s injury report). Available since 2026-12-07.
-	InjuryStatusQuestionable InjuryStatus = "questionable"
-	// A status without a mapping yet; we log the source’s value.
-	InjuryStatusOther InjuryStatus = "other"
 )
 
 // The slot a player holds on a team’s depth chart: in ice hockey a place on a forward line, a defence pair, the goalie order or a power-play unit; in baseball (since 2026-11-23) the rotation, the bullpen, the closer or a fielding position; in basketball (since 2026-12-03) one of the five positions.
@@ -8958,6 +9034,8 @@ type SportsListData struct {
 // count
 type SportsListMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SportsListResponse is the envelope GET /v2/sports answers with.
@@ -8968,10 +9046,18 @@ type SportsListResponse struct {
 	Meta *SportsListMeta `json:"meta,omitempty"`
 }
 
+// SportsCoverageMeta is the meta object of a sports.coverage answer.
+type SportsCoverageMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // SportsCoverageResponse is the envelope GET /v2/coverage answers with.
 type SportsCoverageResponse struct {
 	// Data is the answer itself.
 	Data Coverage `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *SportsCoverageMeta `json:"meta,omitempty"`
 }
 
 // count, and sport if a filter was applied; finished and finishedCount when ?finished= is set
@@ -8980,6 +9066,8 @@ type LivescoresListMeta struct {
 	Sport         *string `json:"sport,omitempty"`
 	Finished      *int64  `json:"finished,omitempty"`
 	FinishedCount *int64  `json:"finishedCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LivescoresListResponse is the envelope GET /v2/livescores answers with.
@@ -8995,6 +9083,8 @@ type LivescoresWireMeta struct {
 	Count *int64  `json:"count,omitempty"`
 	Sport *string `json:"sport,omitempty"`
 	Limit *int64  `json:"limit,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LivescoresWireResponse is the envelope GET /v2/livescores/wire answers with.
@@ -9022,6 +9112,8 @@ type FixturesListMeta struct {
 	Tz          *string `json:"tz,omitempty"`
 	UtcFrom     *string `json:"utcFrom,omitempty"`
 	UtcTo       *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesListResponse is the envelope GET /v2/fixtures answers with.
@@ -9037,6 +9129,8 @@ type FixturesCountsMeta struct {
 	Tz      *string `json:"tz,omitempty"`
 	UtcFrom *string `json:"utcFrom,omitempty"`
 	UtcTo   *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesCountsResponse is the envelope GET /v2/fixtures/counts answers with.
@@ -9064,6 +9158,8 @@ type FixturesSummaryMeta struct {
 	Tz          *string `json:"tz,omitempty"`
 	UtcFrom     *string `json:"utcFrom,omitempty"`
 	UtcTo       *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesSummaryResponse is the envelope GET /v2/fixtures/summary answers with.
@@ -9079,6 +9175,8 @@ type FixturesTrendingMeta struct {
 	Country *string `json:"country,omitempty"`
 	Sport   *string `json:"sport,omitempty"`
 	Count   *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesTrendingResponse is the envelope GET /v2/fixtures/trending answers with.
@@ -9098,6 +9196,8 @@ type FixturesChangedMeta struct {
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	NextCursor  *string `json:"nextCursor,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesChangedResponse is the envelope GET /v2/fixtures/changed answers with.
@@ -9116,6 +9216,8 @@ type FixturesMainEventsMeta struct {
 	Tz      *string `json:"tz,omitempty"`
 	UtcFrom *string `json:"utcFrom,omitempty"`
 	UtcTo   *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesMainEventsResponse is the envelope GET /v2/fixtures/main-events answers with.
@@ -9126,27 +9228,53 @@ type FixturesMainEventsResponse struct {
 	Meta *FixturesMainEventsMeta `json:"meta,omitempty"`
 }
 
+// FixturesGetMeta is the meta object of a fixtures.get answer.
+type FixturesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesGetResponse is the envelope GET /v2/fixtures/{id} answers with.
 type FixturesGetResponse struct {
 	// Data is the answer itself.
 	Data Fixture `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesGetMeta `json:"meta,omitempty"`
+}
+
+// FixturesLineupsMeta is the meta object of a fixtures.lineups answer.
+type FixturesLineupsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesLineupsResponse is the envelope GET /v2/fixtures/{id}/lineups answers with.
 type FixturesLineupsResponse struct {
 	// Data is the answer itself.
 	Data Lineups `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesLineupsMeta `json:"meta,omitempty"`
+}
+
+// FixturesStatisticsMeta is the meta object of a fixtures.statistics answer.
+type FixturesStatisticsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesStatisticsResponse is the envelope GET /v2/fixtures/{id}/statistics answers with.
 type FixturesStatisticsResponse struct {
 	// Data is the answer itself.
 	Data Statistics `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesStatisticsMeta `json:"meta,omitempty"`
 }
 
 // count
 type FixturesEventsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesEventsResponse is the envelope GET /v2/fixtures/{id}/events answers with.
@@ -9160,6 +9288,8 @@ type FixturesEventsResponse struct {
 // count
 type FixturesPlayByPlayMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesPlayByPlayResponse is the envelope GET /v2/fixtures/{id}/play-by-play answers with.
@@ -9173,6 +9303,8 @@ type FixturesPlayByPlayResponse struct {
 // count
 type FixturesDrivesMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesDrivesResponse is the envelope GET /v2/fixtures/{id}/drives answers with.
@@ -9183,22 +9315,40 @@ type FixturesDrivesResponse struct {
 	Meta *FixturesDrivesMeta `json:"meta,omitempty"`
 }
 
+// FixturesH2hMeta is the meta object of a fixtures.h2h answer.
+type FixturesH2hMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesH2hResponse is the envelope GET /v2/fixtures/{id}/h2h answers with.
 type FixturesH2hResponse struct {
 	// Data is the answer itself.
 	Data *H2H `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesH2hMeta `json:"meta,omitempty"`
+}
+
+// FixturesManagersMeta is the meta object of a fixtures.managers answer.
+type FixturesManagersMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesManagersResponse is the envelope GET /v2/fixtures/{id}/managers answers with.
 type FixturesManagersResponse struct {
 	// Data is the answer itself.
 	Data MatchManagers `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesManagersMeta `json:"meta,omitempty"`
 }
 
 // count, and historyFrom if your plan caused older meetings to be dropped
 type FixturesH2hFixturesMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesH2hFixturesResponse is the envelope GET /v2/fixtures/{id}/h2h/fixtures answers with.
@@ -9209,34 +9359,68 @@ type FixturesH2hFixturesResponse struct {
 	Meta *FixturesH2hFixturesMeta `json:"meta,omitempty"`
 }
 
+// FixturesBestPlayersMeta is the meta object of a fixtures.bestPlayers answer.
+type FixturesBestPlayersMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesBestPlayersResponse is the envelope GET /v2/fixtures/{id}/best-players answers with.
 type FixturesBestPlayersResponse struct {
 	// Data is the answer itself.
 	Data BestPlayers `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesBestPlayersMeta `json:"meta,omitempty"`
+}
+
+// FixturesMomentumMeta is the meta object of a fixtures.momentum answer.
+type FixturesMomentumMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesMomentumResponse is the envelope GET /v2/fixtures/{id}/momentum answers with.
 type FixturesMomentumResponse struct {
 	// Data is the answer itself.
 	Data Momentum `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesMomentumMeta `json:"meta,omitempty"`
+}
+
+// FixturesWinProbabilityMeta is the meta object of a fixtures.winProbability answer.
+type FixturesWinProbabilityMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesWinProbabilityResponse is the envelope GET /v2/fixtures/{id}/win-probability answers with.
 type FixturesWinProbabilityResponse struct {
 	// Data is the answer itself.
 	Data WinProbability `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesWinProbabilityMeta `json:"meta,omitempty"`
+}
+
+// FixturesWinProbabilitySourceMeta is the meta object of a fixtures.winProbabilitySource answer.
+type FixturesWinProbabilitySourceMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesWinProbabilitySourceResponse is the envelope GET /v2/fixtures/{id}/win-probability/source answers with.
 type FixturesWinProbabilitySourceResponse struct {
 	// Data is the answer itself.
 	Data WinProbability `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesWinProbabilitySourceMeta `json:"meta,omitempty"`
 }
 
 // count, plus team or player in basketball, whichever the request named
 type FixturesShotmapMeta struct {
 	Count *int64  `json:"count,omitempty"`
 	Team  *string `json:"team,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesShotmapResponse is the envelope GET /v2/fixtures/{id}/shotmap answers with.
@@ -9247,10 +9431,18 @@ type FixturesShotmapResponse struct {
 	Meta *FixturesShotmapMeta `json:"meta,omitempty"`
 }
 
+// FixturesFormMeta is the meta object of a fixtures.form answer.
+type FixturesFormMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesFormResponse is the envelope GET /v2/fixtures/{id}/form answers with.
 type FixturesFormResponse struct {
 	// Data is the answer itself.
 	Data PregameForm `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesFormMeta `json:"meta,omitempty"`
 }
 
 // fixture, league, season, type, source (upstream or computed, as on the league table), group (name of the table), groupCount (number of tables in the season), matchedBy (only, stage, teams, team or primary), count (number of rows), overall, tieBreakRule, scoreUnit
@@ -9267,6 +9459,8 @@ type FixturesStandingsMeta struct {
 	Overall      *bool   `json:"overall,omitempty"`
 	TieBreakRule *string `json:"tieBreakRule,omitempty"`
 	ScoreUnit    *string `json:"scoreUnit,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesStandingsResponse is the envelope GET /v2/fixtures/{id}/standings answers with.
@@ -9277,22 +9471,40 @@ type FixturesStandingsResponse struct {
 	Meta *FixturesStandingsMeta `json:"meta,omitempty"`
 }
 
+// FixturesTeamFormMeta is the meta object of a fixtures.teamForm answer.
+type FixturesTeamFormMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesTeamFormResponse is the envelope GET /v2/fixtures/{id}/team-form answers with.
 type FixturesTeamFormResponse struct {
 	// Data is the answer itself.
 	Data TeamFormFixtures `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesTeamFormMeta `json:"meta,omitempty"`
+}
+
+// FixturesStreaksMeta is the meta object of a fixtures.streaks answer.
+type FixturesStreaksMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesStreaksResponse is the envelope GET /v2/fixtures/{id}/streaks answers with.
 type FixturesStreaksResponse struct {
 	// Data is the answer itself.
 	Data Streaks `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesStreaksMeta `json:"meta,omitempty"`
 }
 
 // team, count (outfield samples)
 type FixturesTeamHeatmapMeta struct {
 	Team  *string `json:"team,omitempty"`
 	Count *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesTeamHeatmapResponse is the envelope GET /v2/fixtures/{id}/heatmap answers with.
@@ -9307,6 +9519,8 @@ type FixturesTeamHeatmapResponse struct {
 type FixturesHeatmapMeta struct {
 	PlayerID *int64 `json:"playerId,omitempty"`
 	Count    *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesHeatmapResponse is the envelope GET /v2/fixtures/{id}/heatmap/{playerId} answers with.
@@ -9317,14 +9531,24 @@ type FixturesHeatmapResponse struct {
 	Meta *FixturesHeatmapMeta `json:"meta,omitempty"`
 }
 
+// FixturesPlayerOfTheMatchMeta is the meta object of a fixtures.playerOfTheMatch answer.
+type FixturesPlayerOfTheMatchMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesPlayerOfTheMatchResponse is the envelope GET /v2/fixtures/{id}/player-of-the-match answers with.
 type FixturesPlayerOfTheMatchResponse struct {
 	// Data is the answer itself.
 	Data PlayerOfTheMatch `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesPlayerOfTheMatchMeta `json:"meta,omitempty"`
 }
 
 // count
 type FixturesPointSequenceMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesPointSequenceResponse is the envelope GET /v2/fixtures/{id}/point-sequence answers with.
@@ -9335,16 +9559,26 @@ type FixturesPointSequenceResponse struct {
 	Meta *FixturesPointSequenceMeta `json:"meta,omitempty"`
 }
 
+// FixturesCurrentMeetingMeta is the meta object of a fixtures.currentMeeting answer.
+type FixturesCurrentMeetingMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesCurrentMeetingResponse is the envelope GET /v2/fixtures/{id}/current-meeting answers with.
 type FixturesCurrentMeetingResponse struct {
 	// Data is the answer itself.
 	Data Fixture `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesCurrentMeetingMeta `json:"meta,omitempty"`
 }
 
 // playerId, count (total actions)
 type FixturesPlayerActionsMeta struct {
 	PlayerID *int64 `json:"playerId,omitempty"`
 	Count    *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesPlayerActionsResponse is the envelope GET /v2/fixtures/{id}/players/{playerId}/actions answers with.
@@ -9358,6 +9592,8 @@ type FixturesPlayerActionsResponse struct {
 // count
 type FixturesSeriesMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesSeriesResponse is the envelope GET /v2/fixtures/{id}/series answers with.
@@ -9368,27 +9604,53 @@ type FixturesSeriesResponse struct {
 	Meta *FixturesSeriesMeta `json:"meta,omitempty"`
 }
 
+// FixturesAveragePositionsMeta is the meta object of a fixtures.averagePositions answer.
+type FixturesAveragePositionsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesAveragePositionsResponse is the envelope GET /v2/fixtures/{id}/average-positions answers with.
 type FixturesAveragePositionsResponse struct {
 	// Data is the answer itself.
 	Data AveragePositions `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesAveragePositionsMeta `json:"meta,omitempty"`
+}
+
+// FixturesPointsMeta is the meta object of a fixtures.points answer.
+type FixturesPointsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesPointsResponse is the envelope GET /v2/fixtures/{id}/points answers with.
 type FixturesPointsResponse struct {
 	// Data is the answer itself.
 	Data Points `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesPointsMeta `json:"meta,omitempty"`
+}
+
+// FixturesScorecardMeta is the meta object of a fixtures.scorecard answer.
+type FixturesScorecardMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesScorecardResponse is the envelope GET /v2/fixtures/{id}/scorecard answers with.
 type FixturesScorecardResponse struct {
 	// Data is the answer itself.
 	Data Scorecard `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesScorecardMeta `json:"meta,omitempty"`
 }
 
 // count
 type FixturesUmpiresMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesUmpiresResponse is the envelope GET /v2/fixtures/{id}/umpires answers with.
@@ -9402,6 +9664,8 @@ type FixturesUmpiresResponse struct {
 // count
 type FixturesWeatherMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesWeatherResponse is the envelope GET /v2/fixtures/{id}/weather answers with.
@@ -9415,6 +9679,8 @@ type FixturesWeatherResponse struct {
 // count
 type FixturesGamesMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesGamesResponse is the envelope GET /v2/fixtures/{id}/games answers with.
@@ -9428,6 +9694,8 @@ type FixturesGamesResponse struct {
 // gameId
 type FixturesGameLineupsMeta struct {
 	GameID *int64 `json:"gameId,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesGameLineupsResponse is the envelope GET /v2/fixtures/{id}/games/{gameId}/lineups answers with.
@@ -9441,6 +9709,8 @@ type FixturesGameLineupsResponse struct {
 // gameId
 type FixturesGameBansMeta struct {
 	GameID *int64 `json:"gameId,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesGameBansResponse is the envelope GET /v2/fixtures/{id}/games/{gameId}/bans answers with.
@@ -9454,6 +9724,8 @@ type FixturesGameBansResponse struct {
 // gameId
 type FixturesGameStatisticsMeta struct {
 	GameID *int64 `json:"gameId,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesGameStatisticsResponse is the envelope GET /v2/fixtures/{id}/games/{gameId}/statistics answers with.
@@ -9467,6 +9739,8 @@ type FixturesGameStatisticsResponse struct {
 // gameId
 type FixturesGameRoundsMeta struct {
 	GameID *int64 `json:"gameId,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesGameRoundsResponse is the envelope GET /v2/fixtures/{id}/games/{gameId}/rounds answers with.
@@ -9481,6 +9755,8 @@ type FixturesGameRoundsResponse struct {
 type FixturesPitchesMeta struct {
 	AtBatID *int64 `json:"atBatId,omitempty"`
 	Count   *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesPitchesResponse is the envelope GET /v2/fixtures/{id}/at-bats/{atBatId}/pitches answers with.
@@ -9494,6 +9770,8 @@ type FixturesPitchesResponse struct {
 // count
 type FixturesHighlightsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesHighlightsResponse is the envelope GET /v2/fixtures/{id}/highlights answers with.
@@ -9504,10 +9782,18 @@ type FixturesHighlightsResponse struct {
 	Meta *FixturesHighlightsMeta `json:"meta,omitempty"`
 }
 
+// TeamsGetMeta is the meta object of a teams.get answer.
+type TeamsGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // TeamsGetResponse is the envelope GET /v2/teams/{id} answers with.
 type TeamsGetResponse struct {
 	// Data is the answer itself.
 	Data TeamDetail `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TeamsGetMeta `json:"meta,omitempty"`
 }
 
 // type, discipline (when given), page, count, hasNextPage
@@ -9516,6 +9802,8 @@ type TeamsFixturesMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsFixturesResponse is the envelope GET /v2/teams/{id}/fixtures answers with.
@@ -9529,6 +9817,8 @@ type TeamsFixturesResponse struct {
 // count
 type TeamsSquadMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsSquadResponse is the envelope GET /v2/teams/{id}/squad answers with.
@@ -9541,6 +9831,8 @@ type TeamsSquadResponse struct {
 
 // count
 type TeamsDepthChartMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsDepthChartResponse is the envelope GET /v2/teams/{id}/depth-chart answers with.
@@ -9555,6 +9847,8 @@ type TeamsDepthChartResponse struct {
 type TeamsTransfersMeta struct {
 	ArrivalCount   *int64 `json:"arrivalCount,omitempty"`
 	DepartureCount *int64 `json:"departureCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsTransfersResponse is the envelope GET /v2/teams/{id}/transfers answers with.
@@ -9570,6 +9864,8 @@ type TeamsStatisticsMeta struct {
 	League *int64  `json:"league,omitempty"`
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsStatisticsResponse is the envelope GET /v2/teams/{id}/statistics answers with.
@@ -9585,6 +9881,8 @@ type TeamsStatisticRanksMeta struct {
 	League *int64  `json:"league,omitempty"`
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsStatisticRanksResponse is the envelope GET /v2/teams/{id}/statistics/ranks answers with.
@@ -9600,6 +9898,8 @@ type TeamsGoalDistributionMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsGoalDistributionResponse is the envelope GET /v2/teams/{id}/goal-distribution answers with.
@@ -9614,6 +9914,8 @@ type TeamsGoalDistributionResponse struct {
 type TeamsRaceCareerMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsRaceCareerResponse is the envelope GET /v2/teams/{id}/race-career answers with.
@@ -9626,6 +9928,8 @@ type TeamsRaceCareerResponse struct {
 
 // count
 type TeamsRaceSeasonsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsRaceSeasonsResponse is the envelope GET /v2/teams/{id}/race-seasons answers with.
@@ -9641,6 +9945,8 @@ type TeamsRacesMeta struct {
 	Season      *int64  `json:"season,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsRacesResponse is the envelope GET /v2/teams/{id}/races answers with.
@@ -9654,6 +9960,8 @@ type TeamsRacesResponse struct {
 // count
 type TeamsStatisticsSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsStatisticsSeasonsResponse is the envelope GET /v2/teams/{id}/statistics/seasons answers with.
@@ -9667,6 +9975,8 @@ type TeamsStatisticsSeasonsResponse struct {
 // count
 type TeamsTopPlayersSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsTopPlayersSeasonsResponse is the envelope GET /v2/teams/{id}/top-players/seasons answers with.
@@ -9680,6 +9990,8 @@ type TeamsTopPlayersSeasonsResponse struct {
 // count
 type TeamsStandingsSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsStandingsSeasonsResponse is the envelope GET /v2/teams/{id}/standings/seasons answers with.
@@ -9694,6 +10006,8 @@ type TeamsStandingsSeasonsResponse struct {
 type TeamsYearStatisticsMeta struct {
 	Year  *int64 `json:"year,omitempty"`
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsYearStatisticsResponse is the envelope GET /v2/teams/{id}/year-statistics answers with.
@@ -9707,6 +10021,8 @@ type TeamsYearStatisticsResponse struct {
 // count
 type TeamsGrandSlamsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsGrandSlamsResponse is the envelope GET /v2/teams/{id}/grand-slams answers with.
@@ -9720,6 +10036,8 @@ type TeamsGrandSlamsResponse struct {
 // count
 type TeamsLeaguesMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsLeaguesResponse is the envelope GET /v2/teams/{id}/leagues answers with.
@@ -9734,6 +10052,8 @@ type TeamsLeaguesResponse struct {
 type TeamsTrophiesMeta struct {
 	Count      *int64 `json:"count,omitempty"`
 	TotalCount *int64 `json:"totalCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsTrophiesResponse is the envelope GET /v2/teams/{id}/trophies answers with.
@@ -9749,6 +10069,8 @@ type TeamsPositionHistoryMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsPositionHistoryResponse is the envelope GET /v2/teams/{id}/position-history answers with.
@@ -9759,15 +10081,25 @@ type TeamsPositionHistoryResponse struct {
 	Meta *TeamsPositionHistoryMeta `json:"meta,omitempty"`
 }
 
+// TeamsCareerStatisticsMeta is the meta object of a teams.careerStatistics answer.
+type TeamsCareerStatisticsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // TeamsCareerStatisticsResponse is the envelope GET /v2/teams/{id}/career-statistics answers with.
 type TeamsCareerStatisticsResponse struct {
 	// Data is the answer itself.
 	Data FighterCareerStatistics `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TeamsCareerStatisticsMeta `json:"meta,omitempty"`
 }
 
 // count
 type TeamsRankingsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsRankingsResponse is the envelope GET /v2/teams/{id}/rankings answers with.
@@ -9787,6 +10119,8 @@ type TeamsTopPlayersMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsTopPlayersResponse is the envelope GET /v2/teams/{id}/top-players answers with.
@@ -9797,14 +10131,24 @@ type TeamsTopPlayersResponse struct {
 	Meta *TeamsTopPlayersMeta `json:"meta,omitempty"`
 }
 
+// TeamsFeaturedFixtureMeta is the meta object of a teams.featuredFixture answer.
+type TeamsFeaturedFixtureMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // TeamsFeaturedFixtureResponse is the envelope GET /v2/teams/{id}/featured-fixture answers with.
 type TeamsFeaturedFixtureResponse struct {
 	// Data is the answer itself.
 	Data Fixture `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TeamsFeaturedFixtureMeta `json:"meta,omitempty"`
 }
 
 // count, and historyFrom if your plan caused older matches to be dropped
 type TeamsPerformanceMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsPerformanceResponse is the envelope GET /v2/teams/{id}/performance answers with.
@@ -9817,6 +10161,8 @@ type TeamsPerformanceResponse struct {
 
 // count
 type TeamsFeaturedPlayersMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsFeaturedPlayersResponse is the envelope GET /v2/teams/{id}/featured-players answers with.
@@ -9829,6 +10175,8 @@ type TeamsFeaturedPlayersResponse struct {
 
 // count
 type TeamsRecentLeaguesMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsRecentLeaguesResponse is the envelope GET /v2/teams/{id}/recent-leagues answers with.
@@ -9841,6 +10189,8 @@ type TeamsRecentLeaguesResponse struct {
 
 // count
 type TeamsVideosMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TeamsVideosResponse is the envelope GET /v2/teams/{id}/videos answers with.
@@ -9851,15 +10201,25 @@ type TeamsVideosResponse struct {
 	Meta *TeamsVideosMeta `json:"meta,omitempty"`
 }
 
+// PlayersGetMeta is the meta object of a players.get answer.
+type PlayersGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // PlayersGetResponse is the envelope GET /v2/players/{id} answers with.
 type PlayersGetResponse struct {
 	// Data is the answer itself.
 	Data Player `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *PlayersGetMeta `json:"meta,omitempty"`
 }
 
 // count; historyFrom when your plan's window left older moves out
 type PlayersTransfersMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersTransfersResponse is the envelope GET /v2/players/{id}/transfers answers with.
@@ -9881,6 +10241,8 @@ type TransfersListMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TransfersListResponse is the envelope GET /v2/transfers answers with.
@@ -9894,6 +10256,8 @@ type TransfersListResponse struct {
 // count
 type PlayersSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersSeasonsResponse is the envelope GET /v2/players/{id}/seasons answers with.
@@ -9909,6 +10273,8 @@ type PlayersFixturesMeta struct {
 	Page        *int64 `json:"page,omitempty"`
 	Count       *int64 `json:"count,omitempty"`
 	HasNextPage *bool  `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersFixturesResponse is the envelope GET /v2/players/{id}/fixtures answers with.
@@ -9924,6 +10290,8 @@ type PlayersStatisticsMeta struct {
 	League *int64  `json:"league,omitempty"`
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersStatisticsResponse is the envelope GET /v2/players/{id}/statistics answers with.
@@ -9940,6 +10308,8 @@ type PlayersShotChartMeta struct {
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
 	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersShotChartResponse is the envelope GET /v2/players/{id}/shot-chart answers with.
@@ -9950,11 +10320,32 @@ type PlayersShotChartResponse struct {
 	Meta *PlayersShotChartMeta `json:"meta,omitempty"`
 }
 
+// league, season, role, type (as applied), count (number of pitches)
+type PlayersPitchesMeta struct {
+	League *int64  `json:"league,omitempty"`
+	Season *int64  `json:"season,omitempty"`
+	Role   *string `json:"role,omitempty"`
+	Type   *string `json:"type,omitempty"`
+	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
+// PlayersPitchesResponse is the envelope GET /v2/players/{id}/pitches answers with.
+type PlayersPitchesResponse struct {
+	// Data is the answer itself.
+	Data SeasonPitches `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *PlayersPitchesMeta `json:"meta,omitempty"`
+}
+
 // season, per, type (as applied)
 type LeaguesShootingZonesMeta struct {
 	Season *int64  `json:"season,omitempty"`
 	Per    *string `json:"per,omitempty"`
 	Type   *string `json:"type,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesShootingZonesResponse is the envelope GET /v2/leagues/{id}/shooting-zones answers with.
@@ -9971,6 +10362,8 @@ type PlayersStatisticsRankingsMeta struct {
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
 	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersStatisticsRankingsResponse is the envelope GET /v2/players/{id}/statistics/rankings answers with.
@@ -9986,6 +10379,8 @@ type PlayersPenaltiesMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersPenaltiesResponse is the envelope GET /v2/players/{id}/penalties answers with.
@@ -9996,21 +10391,39 @@ type PlayersPenaltiesResponse struct {
 	Meta *PlayersPenaltiesMeta `json:"meta,omitempty"`
 }
 
+// PlayersAttributesMeta is the meta object of a players.attributes answer.
+type PlayersAttributesMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // PlayersAttributesResponse is the envelope GET /v2/players/{id}/attributes answers with.
 type PlayersAttributesResponse struct {
 	// Data is the answer itself.
 	Data PlayerAttributes `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *PlayersAttributesMeta `json:"meta,omitempty"`
+}
+
+// PlayersCharacteristicsMeta is the meta object of a players.characteristics answer.
+type PlayersCharacteristicsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersCharacteristicsResponse is the envelope GET /v2/players/{id}/characteristics answers with.
 type PlayersCharacteristicsResponse struct {
 	// Data is the answer itself.
 	Data PlayerCharacteristics `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *PlayersCharacteristicsMeta `json:"meta,omitempty"`
 }
 
 // count
 type PlayersNationalTeamMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersNationalTeamResponse is the envelope GET /v2/players/{id}/national-team answers with.
@@ -10025,6 +10438,8 @@ type PlayersNationalTeamResponse struct {
 type PlayersCareerMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersCareerResponse is the envelope GET /v2/players/{id}/career answers with.
@@ -10037,6 +10452,8 @@ type PlayersCareerResponse struct {
 
 // count (lines), and historyFrom if your plan caused older lines to be dropped
 type PlayersLastYearMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersLastYearResponse is the envelope GET /v2/players/{id}/last-year answers with.
@@ -10049,6 +10466,8 @@ type PlayersLastYearResponse struct {
 
 // count
 type PlayersVideosMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersVideosResponse is the envelope GET /v2/players/{id}/videos answers with.
@@ -10064,6 +10483,8 @@ type PlayersHeatmapMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersHeatmapResponse is the envelope GET /v2/players/{id}/heatmap answers with.
@@ -10079,6 +10500,8 @@ type PlayersRatingsMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // PlayersRatingsResponse is the envelope GET /v2/players/{id}/ratings answers with.
@@ -10089,15 +10512,25 @@ type PlayersRatingsResponse struct {
 	Meta *PlayersRatingsMeta `json:"meta,omitempty"`
 }
 
+// LeaguesGetMeta is the meta object of a leagues.get answer.
+type LeaguesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // LeaguesGetResponse is the envelope GET /v2/leagues/{id} answers with.
 type LeaguesGetResponse struct {
 	// Data is the answer itself.
 	Data LeagueDetail `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *LeaguesGetMeta `json:"meta,omitempty"`
 }
 
 // count
 type LeaguesSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesSeasonsResponse is the envelope GET /v2/leagues/{id}/seasons answers with.
@@ -10111,6 +10544,8 @@ type LeaguesSeasonsResponse struct {
 // count
 type LeaguesChampionsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesChampionsResponse is the envelope GET /v2/leagues/{id}/champions answers with.
@@ -10125,6 +10560,8 @@ type LeaguesChampionsResponse struct {
 type LeaguesVenuesMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesVenuesResponse is the envelope GET /v2/leagues/{id}/venues answers with.
@@ -10140,6 +10577,8 @@ type LeaguesCalendarMeta struct {
 	Season       *int64 `json:"season,omitempty"`
 	Count        *int64 `json:"count,omitempty"`
 	FixtureCount *int64 `json:"fixtureCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesCalendarResponse is the envelope GET /v2/leagues/{id}/calendar answers with.
@@ -10154,6 +10593,8 @@ type LeaguesCalendarResponse struct {
 type LeaguesPlayerOfTheSeasonHistoryMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesPlayerOfTheSeasonHistoryResponse is the envelope GET /v2/leagues/{id}/player-of-the-season/history answers with.
@@ -10168,6 +10609,8 @@ type LeaguesPlayerOfTheSeasonHistoryResponse struct {
 type LeaguesTeamsMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTeamsResponse is the envelope GET /v2/leagues/{id}/teams answers with.
@@ -10181,6 +10624,8 @@ type LeaguesTeamsResponse struct {
 // season
 type LeaguesSeasonMeta struct {
 	Season *int64 `json:"season,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesSeasonResponse is the envelope GET /v2/leagues/{id}/seasons/{seasonId} answers with.
@@ -10202,6 +10647,8 @@ type LeaguesStandingsMeta struct {
 	Overall      *bool   `json:"overall,omitempty"`
 	TieBreakRule *string `json:"tieBreakRule,omitempty"`
 	ScoreUnit    *string `json:"scoreUnit,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesStandingsResponse is the envelope GET /v2/leagues/{id}/standings answers with.
@@ -10215,6 +10662,8 @@ type LeaguesStandingsResponse struct {
 // season
 type LeaguesRoundsMeta struct {
 	Season *int64 `json:"season,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesRoundsResponse is the envelope GET /v2/leagues/{id}/rounds answers with.
@@ -10236,6 +10685,8 @@ type LeaguesFixturesMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesFixturesResponse is the envelope GET /v2/leagues/{id}/fixtures answers with.
@@ -10255,6 +10706,8 @@ type LeaguesTopPlayersMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTopPlayersResponse is the envelope GET /v2/leagues/{id}/top-players answers with.
@@ -10271,6 +10724,8 @@ type LeaguesTopPerformancesMeta struct {
 	Type     *string `json:"type,omitempty"`
 	Category *string `json:"category,omitempty"`
 	Count    *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTopPerformancesResponse is the envelope GET /v2/leagues/{id}/top-performances answers with.
@@ -10286,6 +10741,8 @@ type LeaguesDraftMeta struct {
 	Year  *int64 `json:"year,omitempty"`
 	Round *int64 `json:"round,omitempty"`
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesDraftResponse is the envelope GET /v2/leagues/{id}/draft answers with.
@@ -10299,6 +10756,8 @@ type LeaguesDraftResponse struct {
 // season
 type LeaguesDraftInfoMeta struct {
 	Season *int64 `json:"season,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesDraftInfoResponse is the envelope GET /v2/leagues/{id}/draft/info answers with.
@@ -10315,6 +10774,8 @@ type LeaguesTransfersMeta struct {
 	Page        *int64 `json:"page,omitempty"`
 	Count       *int64 `json:"count,omitempty"`
 	HasNextPage *bool  `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTransfersResponse is the envelope GET /v2/leagues/{id}/transfers answers with.
@@ -10328,6 +10789,8 @@ type LeaguesTransfersResponse struct {
 // season
 type LeaguesSeasonChampionsMeta struct {
 	Season *int64 `json:"season,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesSeasonChampionsResponse is the envelope GET /v2/leagues/{id}/season-champions answers with.
@@ -10342,6 +10805,8 @@ type LeaguesSeasonChampionsResponse struct {
 type LeaguesAwardsMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesAwardsResponse is the envelope GET /v2/leagues/{id}/awards answers with.
@@ -10356,6 +10821,8 @@ type LeaguesAwardsResponse struct {
 type LeaguesAwardTeamsMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesAwardTeamsResponse is the envelope GET /v2/leagues/{id}/award-teams answers with.
@@ -10369,6 +10836,8 @@ type LeaguesAwardTeamsResponse struct {
 // count (players in the team)
 type LeaguesAwardTeamMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesAwardTeamResponse is the envelope GET /v2/leagues/{id}/award-teams/{teamId} answers with.
@@ -10383,6 +10852,8 @@ type LeaguesAwardTeamResponse struct {
 type LeaguesGroupsMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesGroupsResponse is the envelope GET /v2/leagues/{id}/groups answers with.
@@ -10398,6 +10869,8 @@ type LeaguesGroupFixturesMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Group  *int64 `json:"group,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesGroupFixturesResponse is the envelope GET /v2/leagues/{id}/groups/{groupId}/fixtures answers with.
@@ -10415,6 +10888,8 @@ type LeaguesVenueFixturesMeta struct {
 	Page        *int64 `json:"page,omitempty"`
 	Count       *int64 `json:"count,omitempty"`
 	HasNextPage *bool  `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesVenueFixturesResponse is the envelope GET /v2/leagues/{id}/venues/{venueId}/fixtures answers with.
@@ -10429,6 +10904,8 @@ type LeaguesVenueFixturesResponse struct {
 type LeaguesInjuriesMeta struct {
 	League *int64 `json:"league,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesInjuriesResponse is the envelope GET /v2/leagues/{id}/injuries answers with.
@@ -10444,6 +10921,8 @@ type LeaguesRecentPerformancesMeta struct {
 	League *int64  `json:"league,omitempty"`
 	Order  *string `json:"order,omitempty"`
 	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesRecentPerformancesResponse is the envelope GET /v2/leagues/{id}/top-performances/recent answers with.
@@ -10463,6 +10942,8 @@ type LeaguesTopTeamsMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTopTeamsResponse is the envelope GET /v2/leagues/{id}/top-teams answers with.
@@ -10485,6 +10966,8 @@ type LeaguesPlayerStatisticsMeta struct {
 	Count       *int64   `json:"count,omitempty"`
 	PageCount   *int64   `json:"pageCount,omitempty"`
 	HasNextPage *bool    `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesPlayerStatisticsResponse is the envelope GET /v2/leagues/{id}/player-statistics answers with.
@@ -10499,6 +10982,8 @@ type LeaguesPlayerStatisticsResponse struct {
 type LeaguesCupTreesMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesCupTreesResponse is the envelope GET /v2/leagues/{id}/cup-trees answers with.
@@ -10513,6 +10998,8 @@ type LeaguesCupTreesResponse struct {
 type LeaguesTeamOfTheWeekPeriodsMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTeamOfTheWeekPeriodsResponse is the envelope GET /v2/leagues/{id}/team-of-the-week/periods answers with.
@@ -10528,6 +11015,8 @@ type LeaguesTeamOfTheWeekMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Period *int64 `json:"period,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesTeamOfTheWeekResponse is the envelope GET /v2/leagues/{id}/team-of-the-week answers with.
@@ -10541,6 +11030,8 @@ type LeaguesTeamOfTheWeekResponse struct {
 // count
 type LeaguesFeaturedFixturesMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesFeaturedFixturesResponse is the envelope GET /v2/leagues/{id}/featured-fixtures answers with.
@@ -10554,6 +11045,8 @@ type LeaguesFeaturedFixturesResponse struct {
 // season
 type LeaguesPlayerOfTheSeasonMeta struct {
 	Season *int64 `json:"season,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesPlayerOfTheSeasonResponse is the envelope GET /v2/leagues/{id}/player-of-the-season answers with.
@@ -10568,6 +11061,8 @@ type LeaguesPlayerOfTheSeasonResponse struct {
 type LeaguesPlayerOfTheSeasonRaceMeta struct {
 	Season *int64 `json:"season,omitempty"`
 	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesPlayerOfTheSeasonRaceResponse is the envelope GET /v2/leagues/{id}/player-of-the-season/race answers with.
@@ -10582,6 +11077,8 @@ type LeaguesPlayerOfTheSeasonRaceResponse struct {
 type RankingsListMeta struct {
 	Sport *string `json:"sport,omitempty"`
 	Count *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RankingsListResponse is the envelope GET /v2/rankings answers with.
@@ -10597,6 +11094,8 @@ type RankingsGetMeta struct {
 	Type      *string `json:"type,omitempty"`
 	UpdatedAt *string `json:"updatedAt,omitempty"`
 	Count     *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RankingsGetResponse is the envelope GET /v2/rankings/{type} answers with.
@@ -10612,6 +11111,8 @@ type CategoriesListMeta struct {
 	Sport *string    `json:"sport,omitempty"`
 	Kind  *SportKind `json:"kind,omitempty"`
 	Count *int64     `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // CategoriesListResponse is the envelope GET /v2/categories answers with.
@@ -10627,6 +11128,8 @@ type CategoriesCalendarMeta struct {
 	Category *int64  `json:"category,omitempty"`
 	Month    *string `json:"month,omitempty"`
 	Count    *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // CategoriesCalendarResponse is the envelope GET /v2/calendar answers with.
@@ -10645,6 +11148,8 @@ type LeaguesListMeta struct {
 	CategoryIDs []int64 `json:"categoryIds,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	Complete    *bool   `json:"complete,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesListResponse is the envelope GET /v2/leagues answers with.
@@ -10660,6 +11165,8 @@ type LeaguesPopularMeta struct {
 	Sport   *string `json:"sport,omitempty"`
 	Country *string `json:"country,omitempty"`
 	Count   *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesPopularResponse is the envelope GET /v2/leagues/popular answers with.
@@ -10675,6 +11182,8 @@ type RacesCalendarMeta struct {
 	Sport *string `json:"sport,omitempty"`
 	Month *string `json:"month,omitempty"`
 	Count *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesCalendarResponse is the envelope GET /v2/races/calendar answers with.
@@ -10694,6 +11203,8 @@ type RacesListMeta struct {
 	Tz       *string `json:"tz,omitempty"`
 	UtcFrom  *string `json:"utcFrom,omitempty"`
 	UtcTo    *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesListResponse is the envelope GET /v2/races answers with.
@@ -10704,16 +11215,26 @@ type RacesListResponse struct {
 	Meta *RacesListMeta `json:"meta,omitempty"`
 }
 
+// RacesGetMeta is the meta object of a races.get answer.
+type RacesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // RacesGetResponse is the envelope GET /v2/races/{id} answers with.
 type RacesGetResponse struct {
 	// Data is the answer itself.
 	Data Race `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *RacesGetMeta `json:"meta,omitempty"`
 }
 
 // race, count
 type RacesSessionsMeta struct {
 	Race  *int64 `json:"race,omitempty"`
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesSessionsResponse is the envelope GET /v2/races/{id}/sessions answers with.
@@ -10729,6 +11250,8 @@ type RacesResultsMeta struct {
 	Race    *int64 `json:"race,omitempty"`
 	Session *int64 `json:"session,omitempty"`
 	Count   *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesResultsResponse is the envelope GET /v2/races/{id}/results answers with.
@@ -10744,6 +11267,8 @@ type RacesLapsMeta struct {
 	Race    *int64 `json:"race,omitempty"`
 	Session *int64 `json:"session,omitempty"`
 	Count   *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesLapsResponse is the envelope GET /v2/races/{id}/laps answers with.
@@ -10757,6 +11282,8 @@ type RacesLapsResponse struct {
 // count (number of markets)
 type RacesOddsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RacesOddsResponse is the envelope GET /v2/races/{id}/odds answers with.
@@ -10771,6 +11298,8 @@ type RacesOddsResponse struct {
 type SeriesListMeta struct {
 	Category *int64 `json:"category,omitempty"`
 	Count    *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SeriesListResponse is the envelope GET /v2/series answers with.
@@ -10781,15 +11310,25 @@ type SeriesListResponse struct {
 	Meta *SeriesListMeta `json:"meta,omitempty"`
 }
 
+// SeriesGetMeta is the meta object of a series.get answer.
+type SeriesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // SeriesGetResponse is the envelope GET /v2/series/{id} answers with.
 type SeriesGetResponse struct {
 	// Data is the answer itself.
 	Data SeriesRef `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *SeriesGetMeta `json:"meta,omitempty"`
 }
 
 // count
 type SeriesSeasonsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SeriesSeasonsResponse is the envelope GET /v2/series/{id}/seasons answers with.
@@ -10805,6 +11344,8 @@ type SeriesRacesMeta struct {
 	Season      *int64  `json:"season,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SeriesRacesResponse is the envelope GET /v2/series/{id}/races answers with.
@@ -10821,6 +11362,8 @@ type SeriesStandingsMeta struct {
 	Type          *string `json:"type,omitempty"`
 	Count         *int64  `json:"count,omitempty"`
 	FiguresSource *string `json:"figuresSource,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SeriesStandingsResponse is the envelope GET /v2/series/{id}/standings answers with.
@@ -10836,6 +11379,8 @@ type SeriesRaceStandingsMeta struct {
 	Season *int64  `json:"season,omitempty"`
 	Type   *string `json:"type,omitempty"`
 	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SeriesRaceStandingsResponse is the envelope GET /v2/series/{id}/standings/races answers with.
@@ -10849,6 +11394,8 @@ type SeriesRaceStandingsResponse struct {
 // competitionCount
 type RefereesGetMeta struct {
 	CompetitionCount *int64 `json:"competitionCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RefereesGetResponse is the envelope GET /v2/referees/{id} answers with.
@@ -10866,6 +11413,8 @@ type RefereesFixturesMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // RefereesFixturesResponse is the envelope GET /v2/referees/{id}/fixtures answers with.
@@ -10876,15 +11425,25 @@ type RefereesFixturesResponse struct {
 	Meta *RefereesFixturesMeta `json:"meta,omitempty"`
 }
 
+// AgenciesGetMeta is the meta object of a agencies.get answer.
+type AgenciesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // AgenciesGetResponse is the envelope GET /v2/agencies/{id} answers with.
 type AgenciesGetResponse struct {
 	// Data is the answer itself.
 	Data AgencyDetail `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *AgenciesGetMeta `json:"meta,omitempty"`
 }
 
 // count
 type AgenciesPlayersMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // AgenciesPlayersResponse is the envelope GET /v2/agencies/{id}/players answers with.
@@ -10898,6 +11457,8 @@ type AgenciesPlayersResponse struct {
 // count; historyFrom when your plan's window left older moves out
 type AgenciesTransfersMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // AgenciesTransfersResponse is the envelope GET /v2/agencies/{id}/transfers answers with.
@@ -10911,6 +11472,8 @@ type AgenciesTransfersResponse struct {
 // count
 type AgenciesContractsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // AgenciesContractsResponse is the envelope GET /v2/agencies/{id}/contracts answers with.
@@ -10924,6 +11487,8 @@ type AgenciesContractsResponse struct {
 // count
 type AgenciesSeasonStatsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // AgenciesSeasonStatsResponse is the envelope GET /v2/agencies/{id}/season-stats answers with.
@@ -10937,6 +11502,8 @@ type AgenciesSeasonStatsResponse struct {
 // stintCount
 type ManagersGetMeta struct {
 	StintCount *int64 `json:"stintCount,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // ManagersGetResponse is the envelope GET /v2/managers/{id} answers with.
@@ -10954,6 +11521,8 @@ type ManagersFixturesMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // ManagersFixturesResponse is the envelope GET /v2/managers/{id}/fixtures answers with.
@@ -10964,10 +11533,18 @@ type ManagersFixturesResponse struct {
 	Meta *ManagersFixturesMeta `json:"meta,omitempty"`
 }
 
+// VenuesGetMeta is the meta object of a venues.get answer.
+type VenuesGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // VenuesGetResponse is the envelope GET /v2/venues/{id} answers with.
 type VenuesGetResponse struct {
 	// Data is the answer itself.
 	Data VenueProfile `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *VenuesGetMeta `json:"meta,omitempty"`
 }
 
 // sport, type, page, count, hasNextPage; historyFrom is added if your plan excluded older fixtures
@@ -10978,6 +11555,8 @@ type VenuesFixturesMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // VenuesFixturesResponse is the envelope GET /v2/venues/{id}/fixtures answers with.
@@ -10995,6 +11574,8 @@ type SearchQueryMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // SearchQueryResponse is the envelope GET /v2/search answers with.
@@ -11008,6 +11589,8 @@ type SearchQueryResponse struct {
 // count (number of markets)
 type FixturesOddsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesOddsResponse is the envelope GET /v2/fixtures/{id}/odds answers with.
@@ -11018,15 +11601,25 @@ type FixturesOddsResponse struct {
 	Meta *FixturesOddsMeta `json:"meta,omitempty"`
 }
 
+// FixturesWinningOddsMeta is the meta object of a fixtures.winningOdds answer.
+type FixturesWinningOddsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // FixturesWinningOddsResponse is the envelope GET /v2/fixtures/{id}/odds/winning answers with.
 type FixturesWinningOddsResponse struct {
 	// Data is the answer itself.
 	Data WinningOdds `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesWinningOddsMeta `json:"meta,omitempty"`
 }
 
 // count (markets across both lists together)
 type FixturesStreakOddsMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // FixturesStreakOddsResponse is the envelope GET /v2/fixtures/{id}/odds/streaks answers with.
@@ -11039,6 +11632,8 @@ type FixturesStreakOddsResponse struct {
 
 // season, count (number of markets)
 type LeaguesOddsMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // LeaguesOddsResponse is the envelope GET /v2/leagues/{id}/odds answers with.
@@ -11057,6 +11652,8 @@ type OddsListMeta struct {
 	Tz      *string `json:"tz,omitempty"`
 	UtcFrom *string `json:"utcFrom,omitempty"`
 	UtcTo   *string `json:"utcTo,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // OddsListResponse is the envelope GET /v2/odds answers with.
@@ -11067,10 +11664,18 @@ type OddsListResponse struct {
 	Meta *OddsListMeta `json:"meta,omitempty"`
 }
 
+// TrackingGetMeta is the meta object of a tracking.get answer.
+type TrackingGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // TrackingGetResponse is the envelope GET /v2/fixtures/{id}/tracking answers with.
 type TrackingGetResponse struct {
 	// Data is the answer itself.
 	Data TrackingSummary `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TrackingGetMeta `json:"meta,omitempty"`
 }
 
 // count, hasNextPage, next (the since value for the following page, or null)
@@ -11078,6 +11683,8 @@ type TrackingBallMeta struct {
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
 	Next        *string `json:"next,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TrackingBallResponse is the envelope GET /v2/fixtures/{id}/tracking/ball answers with.
@@ -11094,6 +11701,8 @@ type TrackingEventsMeta struct {
 	Count       *int64 `json:"count,omitempty"`
 	Total       *int64 `json:"total,omitempty"`
 	HasNextPage *bool  `json:"hasNextPage,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TrackingEventsResponse is the envelope GET /v2/fixtures/{id}/tracking/events answers with.
@@ -11107,6 +11716,8 @@ type TrackingEventsResponse struct {
 // count
 type TrackingTimelineMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // TrackingTimelineResponse is the envelope GET /v2/fixtures/{id}/tracking/timeline answers with.
@@ -11117,15 +11728,25 @@ type TrackingTimelineResponse struct {
 	Meta *TrackingTimelineMeta `json:"meta,omitempty"`
 }
 
+// ExportsCreateMeta is the meta object of a exports.create answer.
+type ExportsCreateMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // ExportsCreateResponse is the envelope POST /v2/exports answers with.
 type ExportsCreateResponse struct {
 	// Data is the answer itself.
 	Data Export `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *ExportsCreateMeta `json:"meta,omitempty"`
 }
 
 // count
 type ExportsListMeta struct {
 	Count *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
 }
 
 // ExportsListResponse is the envelope GET /v2/exports answers with.
@@ -11136,10 +11757,18 @@ type ExportsListResponse struct {
 	Meta *ExportsListMeta `json:"meta,omitempty"`
 }
 
+// ExportsGetMeta is the meta object of a exports.get answer.
+type ExportsGetMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // ExportsGetResponse is the envelope GET /v2/exports/{id} answers with.
 type ExportsGetResponse struct {
 	// Data is the answer itself.
 	Data Export `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *ExportsGetMeta `json:"meta,omitempty"`
 }
 
 // StreamTicketData is a JSON object of the API.
@@ -11149,10 +11778,18 @@ type StreamTicketData struct {
 	ExpiresInSeconds int64  `json:"expiresInSeconds"`
 }
 
+// StreamTicketMeta is the meta object of a stream.ticket answer.
+type StreamTicketMeta struct {
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
 // StreamTicketResponse is the envelope POST /v2/stream/ticket answers with.
 type StreamTicketResponse struct {
 	// Data is the answer itself.
 	Data StreamTicketData `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *StreamTicketMeta `json:"meta,omitempty"`
 }
 
 // wsFrameTypes maps a WebSocket frame's type to a new value of its struct.

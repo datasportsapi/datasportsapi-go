@@ -1334,6 +1334,19 @@ func (s *PlayersService) ShotChart(ctx context.Context, id int64, params *Player
 	return out, nil
 }
 
+// Pitches calls GET /v2/players/{id}/pitches: Season pitches.
+//
+// Plans: free, starter, pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/players/pitches/
+func (s *PlayersService) Pitches(ctx context.Context, id int64, params *PlayersPitchesParams) (*PlayersPitchesResponse, error) {
+	out := new(PlayersPitchesResponse)
+	if err := s.c.do(ctx, "GET", "/v2/players/"+strconv.FormatInt(id, 10)+"/pitches", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StatisticsRankings calls GET /v2/players/{id}/statistics/rankings: Season rankings.
 //
 // Plans: pro, business, enterprise.
@@ -3401,6 +3414,32 @@ func (p *PlayersShotChartParams) query() url.Values {
 	}
 	q.Set("league", strconv.FormatInt(p.League, 10))
 	q.Set("season", strconv.FormatInt(p.Season, 10))
+	if p.Type != nil {
+		q.Set("type", *p.Type)
+	}
+	return q
+}
+
+// PlayersPitchesParams holds the query parameters of Pitches (GET /v2/players/{id}/pitches). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PlayersPitchesParams struct {
+	// league id. Required.
+	League int64
+	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	Season int64
+	// batter (the pitches he faced at the plate) | pitcher (the pitches he threw). One of: batter, pitcher. Required.
+	Role string
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	Type *string
+}
+
+func (p *PlayersPitchesParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("league", strconv.FormatInt(p.League, 10))
+	q.Set("season", strconv.FormatInt(p.Season, 10))
+	q.Set("role", p.Role)
 	if p.Type != nil {
 		q.Set("type", *p.Type)
 	}

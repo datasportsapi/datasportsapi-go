@@ -777,6 +777,18 @@ func _() {
 	_, _ = res, err
 }
 
+// players.pitches
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var league int64
+	var season int64
+	var role string
+	res, err := client.Players.Pitches(ctx, id, &datasportsapi.PlayersPitchesParams{League: league, Season: season, Role: role})
+	_, _ = res, err
+}
+
 // leagues.shootingZones
 func _() {
 	ctx := context.Background()

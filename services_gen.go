@@ -45,7 +45,7 @@ type services struct {
 	Search *SearchService
 	// Odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 	Odds *OddsService
-	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 	Tracking *TrackingService
 	// Season exports: This group turns one league season into downloadable files. The work happens in the background: the create call returns at once, the status call tells you when the build is done, and the finished export carries a download link for each file. The files hold the same data the season’s own endpoints return. An account may start 20 exports per UTC day, and every export is kept for 7 days. The group belongs to the Business and Enterprise plans and respects the plan’s history window: a season that had already ended when the window begins answers 403 history_not_in_plan. The window is 90 days on Business; Enterprise has no limit.
 	Exports *ExportsService
@@ -2738,7 +2738,7 @@ func (s *OddsService) List(ctx context.Context, params *OddsListParams) (*OddsLi
 	return out, nil
 }
 
-// TrackingService groups the Tracking endpoints. Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+// TrackingService groups the Tracking endpoints. Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 type TrackingService struct{ c *Client }
 
 // Get calls GET /v2/fixtures/{id}/tracking: Tracking summary.
@@ -2762,6 +2762,32 @@ func (s *TrackingService) Get(ctx context.Context, id int64) (*TrackingGetRespon
 func (s *TrackingService) Ball(ctx context.Context, id int64, params *TrackingBallParams) (*TrackingBallResponse, error) {
 	out := new(TrackingBallResponse)
 	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/tracking/ball", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Spots calls GET /v2/fixtures/{id}/tracking/spots: Scout puck spots.
+//
+// Plans: enterprise.
+//
+// Docs: https://datasportsapi.com/docs/tracking/spots/
+func (s *TrackingService) Spots(ctx context.Context, id int64, params *TrackingSpotsParams) (*TrackingSpotsResponse, error) {
+	out := new(TrackingSpotsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/tracking/spots", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Rally calls GET /v2/fixtures/{id}/tracking/rally: Table tennis rallies.
+//
+// Plans: enterprise.
+//
+// Docs: https://datasportsapi.com/docs/tracking/rally/
+func (s *TrackingService) Rally(ctx context.Context, id int64, params *TrackingRallyParams) (*TrackingRallyResponse, error) {
+	out := new(TrackingRallyResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/tracking/rally", params.query(), nil, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -4514,6 +4540,50 @@ type TrackingBallParams struct {
 }
 
 func (p *TrackingBallParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Since != nil {
+		q.Set("since", *p.Since)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// TrackingSpotsParams holds the query parameters of Spots (GET /v2/fixtures/{id}/tracking/spots). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type TrackingSpotsParams struct {
+	// return only sets after this instant (ISO-8601 with any offset; the instant itself is excluded) — meta.next from the previous page, or the at of your newest set.
+	Since *string
+	// sets per page, 1–5000 (5000 if omitted). Default: 5000.
+	Limit *int64
+}
+
+func (p *TrackingSpotsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Since != nil {
+		q.Set("since", *p.Since)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// TrackingRallyParams holds the query parameters of Rally (GET /v2/fixtures/{id}/tracking/rally). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type TrackingRallyParams struct {
+	// return only events after this instant (ISO-8601 with any offset; the instant itself is excluded) — meta.next from the previous page, or the at of your newest event.
+	Since *string
+	// events per page, 1–5000 (5000 if omitted, enough for a whole match). Default: 5000.
+	Limit *int64
+}
+
+func (p *TrackingRallyParams) query() url.Values {
 	q := url.Values{}
 	if p == nil {
 		return q

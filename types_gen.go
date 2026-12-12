@@ -1602,6 +1602,14 @@ type PointSet struct {
 	Points []RallyPoint `json:"points"`
 }
 
+// The serve and the call on a tennis fault row (tracked play-by-play; since 2026-12-12).
+type TennisFault struct {
+	// The serve that faulted (camelCase): first means a second serve comes next, second means a double fault; null if not given.
+	Serve *string `json:"serve"`
+	// What was called (camelCase): net for a serve into the net, footFault, or other (out, long, wide …); null if not given.
+	Reason *string `json:"reason"`
+}
+
 // A single game within a tennis set.
 type TennisGame struct {
 	// Position of the game in the set (13 is the tie-break). When a match tie-break stands in for the deciding set, it is that set’s game 1, played to 10 points.
@@ -1918,6 +1926,8 @@ type MatchFormat struct {
 	BestOfLegs *int64 `json:"bestOfLegs"`
 	// Esports: how many games (maps) the series is played over ("best of 3").
 	BestOfGames *int64 `json:"bestOfGames"`
+	// Esports: the side that begins the series already a game (map) up, for instance the upper-bracket finalist in a double-elimination grand final. That game is counted in ScoreSide.current but not in `periods`, so a 3-0 best-of-5 grand final lists two played maps. Null when no side starts ahead, outside esports, and on fixtures saved earlier than 2026-12-12 that were not re-read. Since 2026-12-12.
+	GameAdvantage *Side `json:"gameAdvantage"`
 	// Esports: the meaning of the ScoreSide.periods entries here: gamesWon (1 or 0 for each game) or inGame (Counter-Strike rounds per map; kills per game in Dota 2 and League of Legends). It follows the source's coverage of the match, so a Dota 2 group stage can be gamesWon while its playoffs are inGame. Null for darts, where the source is silent, and on fixtures saved before 2026-12-10 until their next refresh. Since 2026-12-10.
 	PeriodScores *EsportsPeriodScores `json:"periodScores"`
 }
@@ -1966,6 +1976,8 @@ type WeatherObservation struct {
 	WindSpeedKmh *float64 `json:"windSpeedKmh"`
 	// Compass point the wind blows from ("SE", "SSE").
 	WindDirection *string `json:"windDirection"`
+	// Rain or snow (as water) for the hour in millimetres, as the weather source gives it; 0 means none. Null when the source gives nothing, and on weather saved before 2026-12-12 and not read again since. Since 2026-12-12. Unit: millimeters.
+	PrecipitationMm *float64 `json:"precipitationMm"`
 }
 
 // Esports: a fixture split into its games, each with its id, map, status, winner and score. Lineups (with K/D/A), bans, objectives and rounds are not in here: fetch them per game with that id from /v2/fixtures/{id}/games/{gameId}/lineups, /bans, /statistics and /rounds.
@@ -3118,6 +3130,14 @@ type Circuit struct {
 	LengthMeters *int64 `json:"lengthMeters"`
 	// URL of the circuit map on our CDN, drawn as light lines on a dark background; null if the source has none or it has not been uploaded yet. Available since 2026-11-20.
 	Image *string `json:"image"`
+	// NASCAR tracks: what kind of track it is (short track, intermediate, superspeedway, road course); null for other series. Since 2026-12-12.
+	TrackType *OvalTrackType `json:"trackType"`
+	// NASCAR tracks: banking angles in degrees, per section of the track, kept in the source's text form ("Turns: 31, Tri-Oval: 18, Backstretch: 3"). Meant for display. Null on road courses and in other series. Since 2026-12-12.
+	Banking *string `json:"banking"`
+	// NASCAR ovals: length of the frontstretch (the start / finish straight) in metres, converted from the feet the source uses. Null where the source gives none. Since 2026-12-12. Unit: meters.
+	FrontstretchMeters *int64 `json:"frontstretchMeters"`
+	// NASCAR ovals: length of the backstretch in metres, converted from the feet the source uses. Null where the source gives none. Since 2026-12-12. Unit: meters.
+	BackstretchMeters *int64 `json:"backstretchMeters"`
 }
 
 // Covers either a motorsport weekend (with practice, qualifying, sprint and race sessions) or a cycling event — a one-day race or a stage race. The sessions themselves come from /v2/races/{id}/sessions.
@@ -3154,6 +3174,8 @@ type Race struct {
 	Category *string `json:"category"`
 	// Who won — the main race in motorsport, the general classification in a cycling stage race — filled only after the finish. Drivers and riders are TeamRefs (kind individual), just as tennis players are.
 	Winner *TeamRef `json:"winner"`
+	// True when the source also publishes a teams' table (constructors or manufacturers) for the race alongside the drivers' one; null when it does not tell (NASCAR), and on races saved before 2026-12-12 and not re-read. That teams' table is not available from us yet. Since 2026-12-12.
+	HasTeamResults *bool `json:"hasTeamResults"`
 }
 
 // The sessions of a race: in motorsport every practice, the qualifying and its parts, any sprint and the race itself; in cycling the stages of a stage race.
@@ -3208,6 +3230,8 @@ type RaceSummary struct {
 	Category *string `json:"category"`
 	// Who won — the main race in motorsport, the general classification in a cycling stage race — filled only after the finish. Drivers and riders are TeamRefs (kind individual), just as tennis players are.
 	Winner *TeamRef `json:"winner"`
+	// True when the source also publishes a teams' table (constructors or manufacturers) for the race alongside the drivers' one; null when it does not tell (NASCAR), and on races saved before 2026-12-12 and not re-read. That teams' table is not available from us yet. Since 2026-12-12.
+	HasTeamResults *bool `json:"hasTeamResults"`
 }
 
 // A timed segment of a race. In motorsport that is a practice, qualifying, sprint or the race itself; in cycling it is a stage of a stage race (a one-day race consists of a single session, the race).
@@ -3250,6 +3274,10 @@ type RaceSession struct {
 	Winner *TeamRef `json:"winner"`
 	// The box score of a NASCAR race (lead changes, cautions, average speed and duration). Every other session and series has null here. Available since 2026-11-20.
 	Stats *RaceSessionStats `json:"stats"`
+	// Rally (WRC): which day of the rally's itinerary the stage runs on, named as the organiser's schedule names it (Thursday to Sunday, local time); null for other series, and on sessions saved before 2026-12-12 and not read again since. Since 2026-12-12.
+	RallyDay *Weekday `json:"rallyDay"`
+	// NASCAR races: how the race runs (stages, playoff race, pole, restrictor plates, purse). Null for non-NASCAR sessions and series, and for sessions saved earlier than 2026-12-12 and not re-read. Since 2026-12-12.
+	RaceFormat *RaceFormat `json:"raceFormat"`
 	// The segments of the session in run order: the rounds of a knock-out qualifying (Q1, Q2…) or the single part of a Formula 1 practice ("Part 1"), whose table holds the live timing (request /v2/races/{id}/results?session={part id}). An empty list means our data source keeps no parts for the session.
 	Parts []RaceSessionPart `json:"parts"`
 }
@@ -5015,8 +5043,26 @@ type MotorsportInfo struct {
 	Chassis *string `json:"chassis"`
 	// Power unit, such as "Red Bull Ford DM01".
 	Engine *string `json:"engine"`
-	// On a constructor: its drivers, in the source's order; each `id` opens that driver's own profile at /v2/teams/{id}. [] on a driver, or when the source lists none. Available since 2026-11-21.
-	Drivers []TeamRef `json:"drivers"`
+	// The drivers a constructor has, as the source lists them (each one a TeamRef for /v2/teams/{id}; it also carries his race number from 2026-12-12). An empty list for a driver, or when the source names no drivers. Since 2026-11-21.
+	Drivers []MotorsportDriverRef `json:"drivers"`
+}
+
+// A driver listed under a constructor: a TeamRef (/v2/teams/{id}) with his race number.
+type MotorsportDriverRef struct {
+	// Team id issued by DataSportsAPI.
+	ID int64 `json:"id"`
+	// Team name. In individual sports (tennis, table tennis, darts, MMA, …) a competitor counts as a team: the player, or the pair in doubles.
+	Name string `json:"name"`
+	// URL slug.
+	Slug *string `json:"slug"`
+	// Abbreviated display name if the source supplies one.
+	ShortName *string `json:"shortName"`
+	// Scoreboard abbreviation of 1–4 characters (e.g. "ARS", "LA"); made up in individual sports.
+	Code *string `json:"code"`
+	// Logo served from our CDN, or null for a team without an image.
+	Image *string `json:"image"`
+	// The driver's number in the constructor's list (for example 93); null if the source has none, and for teams saved before 2026-12-12 until a refresh. Since 2026-12-12.
+	RacingNumber *int64 `json:"racingNumber"`
 }
 
 // A span of years in which a team was active. Available since 2026-11-21.
@@ -5077,6 +5123,22 @@ type RaceSessionStats struct {
 	CautionLaps *int64 `json:"cautionLaps"`
 	// Length of the race from the green flag to the chequered flag. Unit: seconds.
 	DurationSeconds *int64 `json:"durationSeconds"`
+	// Distance actually driven, in metres (the source reports miles, converted): exceeds the planned RaceSession.distanceMeters when overtime was needed, falls short when the race ended early. Null if the source gives no figure, and on sessions saved before 2026-12-12 that were not read again. Since 2026-12-12. Unit: meters.
+	DistanceCompletedMeters *int64 `json:"distanceCompletedMeters"`
+}
+
+// How a NASCAR race is run (since 2026-12-12).
+type RaceFormat struct {
+	// Number of stages ending with points ahead of the last stage (typically two; the 600-mile race has three; none for heat races, qualifying duels and exhibitions).
+	StageCount *int64 `json:"stageCount"`
+	// True for a race in the series' playoffs (the Chase).
+	PlayoffRace *bool `json:"playoffRace"`
+	// True if qualifying decided the pole; false if the starting order came from elsewhere (a cancelled qualifying and the rulebook, heat races, qualifying duels).
+	PoleAwarded *bool `json:"poleAwarded"`
+	// True when the cars ran restrictor plates (tapered spacers that cut engine power): the superspeedways.
+	RestrictorPlate *bool `json:"restrictorPlate"`
+	// Prize money for the race in US dollars; null if the source has no figure (every 2026 race has come as 0 so far).
+	PurseUsd *float64 `json:"purseUsd"`
 }
 
 // A point given in the coordinates of the plot it belongs to; the field that carries it says which plot.
@@ -5510,8 +5572,12 @@ type TrackingSummary struct {
 	Complete bool `json:"complete"`
 	// Scheduled start of the match (since 2026-11-17): the fixture’s startTime, which it follows when the source reschedules the match (since 2026-11-24; it kept the first listed slot before). For the moment play really began, look for the kick-off / match_started event; darts and table tennis matches often begin away from their slot.
 	StartedAt *string `json:"startedAt"`
-	// Count of ball frames recorded so far (see GET /v2/fixtures/{id}/tracking/ball): about 14 per minute of football play, about one per tennis shot. They are captured live only, so a frame missed during play never turns up later.
+	// Ball frames recorded (GET /v2/fixtures/{id}/tracking/ball): in football around 14 per minute of play, in tennis around one per shot, and in basketball the scout's ball spots, a few seconds apart, for matches where the scout marks the ball (since 2026-12-11). Live only: whatever was not captured live is lost.
 	BallFrames int64 `json:"ballFrames"`
+	// Scout spot sets recorded (GET /v2/fixtures/{id}/tracking/spots): ice hockey puck positions from the scout, a new set every one or two seconds of play where the scout marks the puck (since 2026-12-11). Live only. 0 elsewhere.
+	ScoutSpots int64 `json:"scoutSpots"`
+	// Rally events recorded (GET /v2/fixtures/{id}/tracking/rally): table tennis serves, bounces, nets, lets and rally ends with both players' positions, about one a second of play, for matches whose tracker draws rallies (since 2026-12-12). Live only. 0 elsewhere.
+	RallyEvents int64 `json:"rallyEvents"`
 	// Count of events served by GET /v2/fixtures/{id}/tracking/events so far.
 	Events int64 `json:"events"`
 	// Number of events on the timeline (see GET /v2/fixtures/{id}/tracking/timeline). Darts, basketball and ice hockey have them, as do football and tennis since 2026-11-23 table tennis and American football since 2026-11-24 and baseball since 2026-11-27, when the match was recorded live.
@@ -5542,14 +5608,74 @@ type TrackingSpot struct {
 	Z *float64 `json:"z"`
 }
 
-// One position from the live ball track (tennis and football).
+// One ball position. Football and tennis: a point on the live ball track. Basketball (since 2026-12-11): a scout spot, the place where the source's scout most recently marked the ball, with its own timestamp; spots come a few seconds apart during play (no continuous track, and nothing while play is paused), only for matches whose scout marks the ball (KBL, for one). They use the same court frame as the timeline and tracked events: 0–100, home shooting towards x = 100 in every period, y running as in those.
 type BallFrame struct {
 	// Moment the ball was recorded at this spot, to the millisecond.
 	At string `json:"at"`
-	// Position along the pitch or court in the fixture’s frame (0–100 in football, millimetres in tennis); null when no position came from the source.
+	// Position along the pitch or court in the fixture's frame (0–100 in football and basketball, millimetres in tennis); null when no position came from the source.
 	X *float64 `json:"x"`
 	// Position across it, in the same frame. In football it runs the same way as the tracked events’ position.y (since 2026-11-13).
 	Y *float64 `json:"y"`
+	// Basketball scout spots: the team the scout assigned the ball to (since 2026-12-12). Null on older spots, if the source gives no team, and for other sports.
+	Side *Side `json:"side"`
+}
+
+// One puck spot inside a ScoutSpots set.
+type ScoutSpot struct {
+	// Position down the rink, 0–100 (see TrackingCoordinates rink: the home side attacks towards x = 100 in all periods).
+	X float64 `json:"x"`
+	// Across the rink, 0–100.
+	Y float64 `json:"y"`
+	// The side the scout gave the puck to.
+	Side Side `json:"side"`
+}
+
+// Ice hockey (since 2026-12-11): the scout's recent puck positions as one set, as the source's live tracker draws them: at most 4, freshest first, each tagged with the side holding the puck. Every second or two of play a new set replaces the last. It is not a track: only the set has a time (at), the spots have none, so do not interpolate between them.
+type ScoutSpots struct {
+	// When the source last changed the set, to the whole second. Spots in the set carry no time of their own.
+	At string `json:"at"`
+	// Latest puck spots from the scout, freshest first, at most 4.
+	Spots []ScoutSpot `json:"spots"`
+}
+
+// Ball position in the table's frame (the home player's end is x = 0 in all games).
+type RallyBall struct {
+	// Along the table, in centimetres from the home player's end (0–274; the net sits at 137).
+	X float64 `json:"x"`
+	// Across the table, in centimetres (0–152.5), measured from the home player's left as he faces the net.
+	Y float64 `json:"y"`
+	// Height above the table in centimetres (0 on a bounce).
+	Z float64 `json:"z"`
+}
+
+// Where a player stood, in the table's frame.
+type RallyPlayer struct {
+	// Position along the table in centimetres from the home end; negative values lie behind the home end and values over 274 behind the away end.
+	X float64 `json:"x"`
+	// Across the table, centimetres, in the ball's frame (it can fall outside 0–152.5).
+	Y float64 `json:"y"`
+}
+
+// Table tennis (since 2026-12-12): one step in a rally, the way the source's live tracker draws it — serve, bounce on the table, net, let, or end of the rally — together with where both players stood. Expect about one per second of play, for matches whose tracker draws rallies (Czech Liga Pro and WTT, for example). Home is always at x = 0, whichever end the player really plays from.
+type RallyEvent struct {
+	// Stable key of the event inside the fixture.
+	Key string `json:"key"`
+	// When it happened, to the millisecond.
+	At string `json:"at"`
+	// What happened.
+	Type RallyEventType `json:"type"`
+	// Which game (1, 2, …).
+	Game int64 `json:"game"`
+	// The rally's number inside the game as the source counts; all events of one rally share it.
+	Rally int64 `json:"rally"`
+	// serve and let: the server; null otherwise.
+	Side *Side `json:"side"`
+	// bounce and net: where the ball was; null otherwise.
+	Ball *RallyBall `json:"ball"`
+	// Home player's position, or null if the source gave none.
+	Home *RallyPlayer `json:"home"`
+	// Away player's position, or null if the source gave none.
+	Away *RallyPlayer `json:"away"`
 }
 
 // One entry of the tracked play-by-play, with where it happened (football, tennis, basketball). Tennis and football are delivered live — football roughly 9 seconds after the moment (about 15 at most) for goals, shots, cards, substitutions, set pieces and the flow of play, while passes and most of the detail follow in the post-match read. Basketball events mostly come later, with the post-match read of the data. Duplicates are dropped: when the source resends an event with the same content and time under a new id, only the first copy is kept (since 2026-11-29).
@@ -5598,6 +5724,8 @@ type TrackedEvent struct {
 	Shots *int64 `json:"shots"`
 	// Tennis violation and penalty rows: the rule that was broken (since 2026-12-04); on a penalty row, `outcome` holds the sanction. Null on every other event.
 	Violation *TennisViolation `json:"violation"`
+	// Tennis fault rows: the serve and the call made (net, footFault, other); null on every other event. Since 2026-12-12.
+	Fault *TennisFault `json:"fault"`
 }
 
 // A player that a tracked event names, taken from the match squad. There is no id: tracked players are not linked to DataSportsAPI player ids.
@@ -5648,7 +5776,7 @@ type TimelineEvent struct {
 	Period *int64 `json:"period"`
 	// Where the shot or event happened, 0–100, in a frame where home plays towards x = 100 and away towards x = 0 for the whole match (TrackingCoordinates court, rink or pitch). In ice hockey and basketball no attack direction comes from the source, so for each side and period, when that side’s shots sit in the wrong half (x < 50 for home, x > 50 for away), all its positions in that period are mirrored (x → 100 − x, y → 100 − y); when a side has no shots in a period, it borrows the direction from the other side and from the adjacent periods. In football (since 2026-11-23) and basketball (since 2026-11-27) the source counts y from the opposite side to the one its tracked events use, so we serve 100 − y: a spot then carries the same y here as in /tracking/events (and, for football, the ball track). Football spots are never mirrored; a touchline restart sits at y 0 or 100 and a corner kick at x 0 or 100. Null if no spot is given.
 	Position *TrackingSpot `json:"position"`
-	// Name of the player involved (the scorer of a goal), with the first name first, if the source gives a name.
+	// Name of the player involved, first name first, when the source gives one: the scorer on a goal and, since 2026-12-12 in basketball, also the blocker, the fouler or the stealer on a block, foul or steal.
 	Player *string `json:"player"`
 	// Player id on our side (GET /v2/players/{id}), set from 2026-12-10 when the source names the player and the fixture's lineups include him; null in every other case.
 	PlayerID *int64 `json:"playerId"`
@@ -5672,6 +5800,8 @@ type TimelineEvent struct {
 	Baseball *TimelineBaseball `json:"baseball"`
 	// Basketball: the free-throw trip (since 2026-12-10) — `awarded` on a freeThrowsAwarded event, after which each free throw carries “number of awarded”. Other events, and a free throw whose award is missing from the timeline, read null.
 	FreeThrow *TimelineFreeThrow `json:"freeThrow"`
+	// Basketball only: the rebound side, foul kind, turnover cause, review result and player position (since 2026-12-12). Null for other sports, and for basketball events that have none of these.
+	Basketball *TimelineBasketball `json:"basketball"`
 }
 
 // Darts detail on a timeline entry (since 2026-11-13): either one dart (dartThrow) or one visit together with what it settled (visit, checkout, setWon, matchWon); any field that does not apply is null. Some competitions only report visits, without the individual darts.
@@ -5786,6 +5916,20 @@ type TimelineFreeThrow struct {
 	Number *int64 `json:"number"`
 }
 
+// Extra basketball detail on a timeline event (since 2026-12-12): rebound side, foul kind, turnover cause, video-review result and player position. Any field that does not fit the event is null, and the object itself is null for events with none.
+type TimelineBasketball struct {
+	// For a rebound: offensive or defensive; null if the source is silent (leagues lacking the detail send “Unknown”).
+	Rebound *BasketballRebound `json:"rebound"`
+	// For a foul, its kind (personal, shooting, offensive, technical, flagrant …); for a turnoverBasket, its cause (badPass, lostBall, outOfBounds, shotClockViolation …); both camelCase. Null if the source names none. Further values may appear.
+	Reason *string `json:"reason"`
+	// The source's English wording of reason (“Shooting”, “Bad pass”); null together with it.
+	ReasonName *string `json:"reasonName"`
+	// For the end of a videoReview (named “Video review over”): the review's verdict; null if the source is silent.
+	Review *BasketballReviewOutcome `json:"review"`
+	// Position of the player in the event, in the source's abbreviation (“C”, “PG”, “SF”), or null.
+	PlayerPosition *string `json:"playerPosition"`
+}
+
 // The three bases and whether a runner stands on each.
 type BaseballBases struct {
 	// True with a runner on first.
@@ -5816,6 +5960,10 @@ type TrackingSnapshot struct {
 	Events []TrackedEvent `json:"events"`
 	// Since 2026-11-13: the latest timeline events, at most 100, oldest first, in basketball, ice hockey and darts, since 2026-11-23 in football and tennis, since 2026-11-24 in table tennis and American football, and since 2026-11-27 in baseball; an empty list when the match has no timeline.
 	Timeline []TimelineEvent `json:"timeline"`
+	// Ice hockey: the latest scout spot set (since 2026-12-11), or null when there is none; each scoutSpots frame overwrites it.
+	Spots *ScoutSpots `json:"spots"`
+	// Table tennis: the newest rally events (up to 100), oldest first (since 2026-12-12); [] without any. rallyEvent frames add, replace or drop by key.
+	Rally []RallyEvent `json:"rally"`
 }
 
 // The server sends this frame first, as soon as the connection opens.
@@ -5975,6 +6123,22 @@ type WsPoints struct {
 	Innings []InningsChange `json:"innings"`
 }
 
+// On the fixture:{id} channel of an esports fixture (since 2026-12-12), sent when the games (maps) list differs from the last one: a map begins or finishes, a map's score (rounds, kills) moves, or the source supplies a finished map's half scores and opening side (typically 20–35 minutes after the map). The frame holds the entire list, the same as GET /v2/fixtures/{id}/games. The server refreshes it every 10 s while the series is live and watched, after each finished map until the source completes it, and whenever a REST read saves a fresh copy. Fetch GET /v2/fixtures/{id}/games before the first frame.
+type WsGames struct {
+	Type    string `json:"type"`
+	Channel string `json:"channel"`
+	// One more than the previous seq on this channel (shared with the channel's deltas).
+	Seq int64 `json:"seq"`
+	// Server timestamp in Unix milliseconds.
+	Ts int64 `json:"ts"`
+	// Fixture id assigned by DataSportsAPI.
+	ID int64 `json:"id"`
+	// Slug of the fixture's sport (esports).
+	Sport string `json:"sport"`
+	// Entire games list in the format of GET /v2/fixtures/{id}/games; swap out your copy.
+	Games []EsportsGame `json:"games"`
+}
+
 // On fixture:{id} channels for football fixtures in play: the momentum graph has changed. The frame holds the complete object as returned by GET /v2/fixtures/{id}/momentum; with one point per minute, expect roughly one frame a minute. While anyone is subscribed the server checks every 10 s (since 2026-11-20), and once more after full time, and only sends a frame if something changed.
 type WsMomentum struct {
 	Type    string `json:"type"`
@@ -6089,7 +6253,7 @@ type WsBall struct {
 	ID int64 `json:"id"`
 	// Slug of the fixture’s sport.
 	Sport WsBallSport `json:"sport"`
-	// The new position of the ball (football, tennis).
+	// One ball position: football and tennis, a point on the live ball track; basketball (since 2026-12-11), a scout spot with its own timestamp, a few seconds apart in play (none while play is paused), only where the scout marks the ball (KBL, for one), in the court frame shared with the timeline (0–100, home shoots towards x = 100 each period).
 	Frame BallFrame `json:"frame"`
 }
 
@@ -6169,6 +6333,70 @@ const (
 	WsTimelineEventSportTableTennis      WsTimelineEventSport = "table-tennis"
 	WsTimelineEventSportAmericanFootball WsTimelineEventSport = "american-football"
 	WsTimelineEventSportBaseball         WsTimelineEventSport = "baseball"
+)
+
+// On tracking:{fixtureId} (since 2026-12-11): ice hockey, a fresh set of the scout's recent puck spots, sent roughly a second after the source updates it. Overwrite the snapshot's spots with it.
+type WsScoutSpots struct {
+	Type    string `json:"type"`
+	Channel string `json:"channel"`
+	// One more than the previous seq on this channel.
+	Seq int64 `json:"seq"`
+	// Server timestamp in Unix milliseconds.
+	Ts int64 `json:"ts"`
+	// Fixture id assigned by DataSportsAPI.
+	ID int64 `json:"id"`
+	// Slug of the fixture's sport.
+	Sport WsScoutSpotsSport `json:"sport"`
+	// The new set: at most 4 puck spots, freshest first, each naming the side holding the puck; only the set carries a time. Not a track, so no interpolation between spots.
+	Spots ScoutSpots `json:"spots"`
+}
+
+// Slug of the fixture's sport.
+type WsScoutSpotsSport string
+
+const (
+	WsScoutSpotsSportFootball         WsScoutSpotsSport = "football"
+	WsScoutSpotsSportTennis           WsScoutSpotsSport = "tennis"
+	WsScoutSpotsSportBasketball       WsScoutSpotsSport = "basketball"
+	WsScoutSpotsSportIceHockey        WsScoutSpotsSport = "ice-hockey"
+	WsScoutSpotsSportDarts            WsScoutSpotsSport = "darts"
+	WsScoutSpotsSportTableTennis      WsScoutSpotsSport = "table-tennis"
+	WsScoutSpotsSportAmericanFootball WsScoutSpotsSport = "american-football"
+	WsScoutSpotsSportBaseball         WsScoutSpotsSport = "baseball"
+)
+
+// On tracking:{fixtureId} (since 2026-12-12): table tennis, one rally event arriving around 3 seconds after it occurred (the source's own lag). Upsert inserts it or overwrites your event with that key (the source amends a point, and a serve sent ahead of its rally's first bounce can flip ends once that bounce shows them); remove means the source withdrew it. Keep the snapshot's rally and apply each frame by key.
+type WsRallyEvent struct {
+	Type    string `json:"type"`
+	Channel string `json:"channel"`
+	// One more than the previous seq on this channel.
+	Seq int64 `json:"seq"`
+	// Server timestamp in Unix milliseconds.
+	Ts int64 `json:"ts"`
+	// Fixture id assigned by DataSportsAPI.
+	ID int64 `json:"id"`
+	// Slug of the fixture's sport.
+	Sport WsRallyEventSport `json:"sport"`
+	// What this frame does to your stored rally events.
+	Op RallyOp `json:"op"`
+	// Key of the event (RallyEvent.key) to insert, overwrite or delete.
+	Key string `json:"key"`
+	// For upsert, the event; null for remove.
+	Event *RallyEvent `json:"event"`
+}
+
+// Slug of the fixture's sport.
+type WsRallyEventSport string
+
+const (
+	WsRallyEventSportFootball         WsRallyEventSport = "football"
+	WsRallyEventSportTennis           WsRallyEventSport = "tennis"
+	WsRallyEventSportBasketball       WsRallyEventSport = "basketball"
+	WsRallyEventSportIceHockey        WsRallyEventSport = "ice-hockey"
+	WsRallyEventSportDarts            WsRallyEventSport = "darts"
+	WsRallyEventSportTableTennis      WsRallyEventSport = "table-tennis"
+	WsRallyEventSportAmericanFootball WsRallyEventSport = "american-football"
+	WsRallyEventSportBaseball         WsRallyEventSport = "baseball"
 )
 
 // On tracking:{fixtureId} (since 2026-11-12): sent when the match ends (final) and again when its post-match data has been read (complete). Since 2026-12-06 it is also sent with final false when a match is interrupted or suspended, and once more when play resumes.
@@ -6822,6 +7050,8 @@ const (
 	IncidentDetailTwoPoints IncidentDetail = "twoPoints"
 	// goal: a 3-pointer in basketball, or a penalty goal or drop goal in rugby. The incident itself cannot tell those two rugby kicks apart; the per-player figures of /lineups can, through the scorer’s `penaltyGoals` and `dropGoals`, and /statistics holds each team’s count of both.
 	IncidentDetailThreePoints IncidentDetail = "threePoints"
+	// goal (basketball): a basket worth four points, shot from beyond the extra line that certain leagues mark (the PBA). Since 2026-12-12.
+	IncidentDetailFourPoints IncidentDetail = "fourPoints"
 	// goal (rugby): try scored.
 	IncidentDetailTry IncidentDetail = "try"
 	// goal (American football): touchdown scored.
@@ -6966,6 +7196,8 @@ const (
 	BuildUpActionThrowIn BuildUpAction = "throwIn"
 	// A free kick that fed into the move; `endPosition` marks where it arrived. Available since 2026-11-09.
 	BuildUpActionFreeKick BuildUpAction = "freeKick"
+	// A corner taken to start or continue the move; `endPosition` is where the ball landed. Since 2026-12-12.
+	BuildUpActionCornerKick BuildUpAction = "cornerKick"
 	// The player ran with the ball (ball-movement in the source), without an `endPosition`. Available since 2026-10-25.
 	BuildUpActionCarry BuildUpAction = "carry"
 	// A block, deflection, goalkeeper’s parry or similar touch that kept the move going (ball-touch in the source, and its block since 2026-11-23, which was other until then). Available since 2026-10-25.
@@ -8572,6 +8804,42 @@ const (
 	SeriesStandingsTypeTeams SeriesStandingsType = "teams"
 )
 
+// The kind of track a NASCAR race runs on.
+type OvalTrackType string
+
+const (
+	// Short oval below a mile in length, or a stadium-style track (Martinsville, Bristol, Bowman Gray).
+	OvalTrackTypeShortTrack OvalTrackType = "shortTrack"
+	// An intermediate oval of about 1 to 2 miles (Charlotte, Kansas, Las Vegas).
+	OvalTrackTypeIntermediate OvalTrackType = "intermediate"
+	// A superspeedway: a long, steeply banked oval where cars race in packs (Daytona, Talladega).
+	OvalTrackTypeSuperspeedway OvalTrackType = "superspeedway"
+	// A road-course or street circuit mixing left and right corners (Circuit of the Americas, Watkins Glen).
+	OvalTrackTypeRoadCourse OvalTrackType = "roadCourse"
+	// A track type not listed here.
+	OvalTrackTypeOther OvalTrackType = "other"
+)
+
+// A day of the week.
+type Weekday string
+
+const (
+	// Monday.
+	WeekdayMonday Weekday = "monday"
+	// Tuesday.
+	WeekdayTuesday Weekday = "tuesday"
+	// Wednesday.
+	WeekdayWednesday Weekday = "wednesday"
+	// Thursday.
+	WeekdayThursday Weekday = "thursday"
+	// Friday.
+	WeekdayFriday Weekday = "friday"
+	// Saturday.
+	WeekdaySaturday Weekday = "saturday"
+	// Sunday.
+	WeekdaySunday Weekday = "sunday"
+)
+
 // What a fielder contributed to a play.
 type FielderRole string
 
@@ -8766,6 +9034,24 @@ const (
 	TrackingCoordinatesNone TrackingCoordinates = "none"
 )
 
+// What happened in a table tennis rally step.
+type RallyEventType string
+
+const (
+	// A serve: side = the server. It opens a rally.
+	RallyEventTypeServe RallyEventType = "serve"
+	// A player hit the ball (the source sends few; most strokes sit between two bounces on opposite halves).
+	RallyEventTypeStroke RallyEventType = "stroke"
+	// A bounce on the table surface, at the ball position (height 0).
+	RallyEventTypeBounce RallyEventType = "bounce"
+	// The ball touched the net; ball holds its last bounce position as the source reports it.
+	RallyEventTypeNet RallyEventType = "net"
+	// A let; side is the server, and the rally gets played again.
+	RallyEventTypeLet RallyEventType = "let"
+	// Rally over; the winner appears in the timeline's point event. The source sends one correction to it afterwards.
+	RallyEventTypePoint RallyEventType = "point"
+)
+
 // Which scoring area of the board a dart hit.
 type DartsRing string
 
@@ -8896,6 +9182,26 @@ const (
 	AmericanFootballRoleScorer AmericanFootballRole = "scorer"
 )
 
+// At which basket a basketball rebound was taken.
+type BasketballRebound string
+
+const (
+	// Taken under the hoop the rebounder’s team shoots at: the shooters got the ball back.
+	BasketballReboundOffensive BasketballRebound = "offensive"
+	// Taken under the hoop the rebounder’s team guards: the defence won the ball.
+	BasketballReboundDefensive BasketballRebound = "defensive"
+)
+
+// What a basketball video review decided.
+type BasketballReviewOutcome string
+
+const (
+	// The referees' call on the court stands.
+	BasketballReviewOutcomeCallStands BasketballReviewOutcome = "callStands"
+	// The referees' call on the court is overturned.
+	BasketballReviewOutcomeCallOverturned BasketballReviewOutcome = "callOverturned"
+)
+
 // How a timelineEvent frame changes the timeline you keep.
 type TimelineOp string
 
@@ -8904,6 +9210,16 @@ const (
 	TimelineOpUpsert TimelineOp = "upsert"
 	// Delete the event with this key, because the source took it back (a goal that was chalked off, a shot logged twice).
 	TimelineOpRemove TimelineOp = "remove"
+)
+
+// The action a rally frame asks for on your stored rally events.
+type RallyOp string
+
+const (
+	// Insert the event, or overwrite your stored copy with that key (the source changed it, or the rally’s first bounce settled which ends the players were at).
+	RallyOpUpsert RallyOp = "upsert"
+	// Drop the event under this key: the source withdrew it.
+	RallyOpRemove RallyOp = "remove"
 )
 
 // Top or bottom of an inning.
@@ -11695,6 +12011,40 @@ type TrackingBallResponse struct {
 	Meta *TrackingBallMeta `json:"meta,omitempty"`
 }
 
+// count, hasNextPage, next (the since value for the following page, or null)
+type TrackingSpotsMeta struct {
+	Count       *int64  `json:"count,omitempty"`
+	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	Next        *string `json:"next,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
+// TrackingSpotsResponse is the envelope GET /v2/fixtures/{id}/tracking/spots answers with.
+type TrackingSpotsResponse struct {
+	// Data is the answer itself.
+	Data []ScoutSpots `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TrackingSpotsMeta `json:"meta,omitempty"`
+}
+
+// count, hasNextPage, next (the since value for the following page, or null)
+type TrackingRallyMeta struct {
+	Count       *int64  `json:"count,omitempty"`
+	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	Next        *string `json:"next,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media *string `json:"media,omitempty"`
+}
+
+// TrackingRallyResponse is the envelope GET /v2/fixtures/{id}/tracking/rally answers with.
+type TrackingRallyResponse struct {
+	// Data is the answer itself.
+	Data []RallyEvent `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *TrackingRallyMeta `json:"meta,omitempty"`
+}
+
 // page, count, total (after filtering), hasNextPage
 type TrackingEventsMeta struct {
 	Page        *int64 `json:"page,omitempty"`
@@ -11799,6 +12149,7 @@ var wsFrameTypes = map[string]func() any{
 	"error":          func() any { return new(WsError) },
 	"events":         func() any { return new(WsEvents) },
 	"fixture":        func() any { return new(WsFixture) },
+	"games":          func() any { return new(WsGames) },
 	"lineups":        func() any { return new(WsLineups) },
 	"momentum":       func() any { return new(WsMomentum) },
 	"odds":           func() any { return new(WsOdds) },
@@ -11809,6 +12160,8 @@ var wsFrameTypes = map[string]func() any{
 	"race":           func() any { return new(WsRace) },
 	"raceResults":    func() any { return new(WsRaceResults) },
 	"raceSessions":   func() any { return new(WsRaceSessions) },
+	"rallyEvent":     func() any { return new(WsRallyEvent) },
+	"scoutSpots":     func() any { return new(WsScoutSpots) },
 	"shotmap":        func() any { return new(WsShotmap) },
 	"snapshot":       func() any { return new(WsSnapshot) },
 	"statistics":     func() any { return new(WsStatistics) },

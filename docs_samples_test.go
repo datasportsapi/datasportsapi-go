@@ -1595,6 +1595,24 @@ func _() {
 	_, _ = res, err
 }
 
+// tracking.spots
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Tracking.Spots(ctx, id, &datasportsapi.TrackingSpotsParams{})
+	_, _ = res, err
+}
+
+// tracking.rally
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Tracking.Rally(ctx, id, &datasportsapi.TrackingRallyParams{})
+	_, _ = res, err
+}
+
 // tracking.events
 func _() {
 	ctx := context.Background()

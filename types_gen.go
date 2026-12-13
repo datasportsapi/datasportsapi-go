@@ -94,7 +94,7 @@ type Fixture struct {
 	FightDiscipline *FightDiscipline `json:"fightDiscipline"`
 	// Match official, if the source names one (football and a few other sports; in cricket, the match referee). Present on /fixtures/{id}; always null in lists, where it is omitted.
 	Referee *Referee `json:"referee"`
-	// Home side's manager / head coach: the pair GET /fixtures/{id}/managers returns (who was in charge for this match) once we have read it; until then, whoever the source's fixture names today, so a finished match read after a managerial change can show the new person. Filled on /fixtures/{id}; lists carry null.
+	// Home side's manager / head coach: the pair GET /fixtures/{id}/managers returns (who was in charge for this match) once we have read it; until then, whoever the source's fixture names today. A finished match that is read for the first time after it ended takes its managers from that first read, so it shows who coached that day (since 2026-12-13). Filled on /fixtures/{id}; lists carry null.
 	HomeManager *ManagerRef `json:"homeManager"`
 	// Away side's manager / head coach, handled like homeManager.
 	AwayManager *ManagerRef `json:"awayManager"`
@@ -1610,6 +1610,22 @@ type TennisFault struct {
 	Reason *string `json:"reason"`
 }
 
+// What a tennis point settled and what the following point can settle, as the source flags it (tracked play-by-play; since 2026-12-13).
+type TennisPointFlags struct {
+	// What this point took, in camelCase: game, break (the returner took the game), set, match. Empty inside a game. The flags follow the match's own format, so best-of-five and short-set matches read correctly.
+	Won []string `json:"won"`
+	// Who stands on a game, break, set or match point for the next point, counted after this one.
+	Chances TennisChances `json:"chances"`
+}
+
+// Who can win a game, break, set or match on the next tennis point, as the source flags it.
+type TennisChances struct {
+	// What the home side can take on the next point: game, break, set, match (a game point that also decides the set counts as game and set). Empty for nothing.
+	Home []string `json:"home"`
+	// What the away side can take on the next point, the same way.
+	Away []string `json:"away"`
+}
+
 // A single game within a tennis set.
 type TennisGame struct {
 	// Position of the game in the set (13 is the tie-break). When a match tie-break stands in for the deciding set, it is that set’s game 1, played to 10 points.
@@ -2929,7 +2945,7 @@ type PlayerFixture struct {
 	FightDiscipline *FightDiscipline `json:"fightDiscipline"`
 	// Named only if our data source has one (football and some other sports; in cricket, the match referee). You get it on /fixtures/{id}; list endpoints return null since it is not included there.
 	Referee *Referee `json:"referee"`
-	// Home side's manager / head coach: the pair GET /fixtures/{id}/managers returns (who was in charge for this match) once we have read it; until then, whoever the source's fixture names today, so a finished match read after a managerial change can show the new person. Filled on /fixtures/{id}; lists carry null.
+	// Home side's manager / head coach: the pair GET /fixtures/{id}/managers returns (who was in charge for this match) once we have read it; until then, whoever the source's fixture names today. A finished match that is read for the first time after it ended takes its managers from that first read, so it shows who coached that day (since 2026-12-13). Filled on /fixtures/{id}; lists carry null.
 	HomeManager *ManagerRef `json:"homeManager"`
 	// Away side's manager / head coach, handled like homeManager.
 	AwayManager *ManagerRef `json:"awayManager"`
@@ -3064,7 +3080,7 @@ type RankingRow struct {
 	League *LeagueRef `json:"league"`
 	// Country of the team or competitor, or — for UEFA’s country ranking — the ranked country itself; null if unknown.
 	Country *Country `json:"country"`
-	// MMA: the fighter's latest fight, taken as the newest among the source's record, the league's recent finished fights and, if his last bout predates both, his own recent fights; null in other rankings. Available since 2026-11-20.
+	// The last match of the ranked team or competitor as the source lists it in the table (tennis players, fighters; since 2026-12-13 the other tables as well); null when the source lists none. In MMA it is the newest among the source's record, the league's recent finished fights and, if his last bout predates both, his own recent fights. Available since 2026-11-20 for MMA.
 	LastFixture *Fixture `json:"lastFixture"`
 	// Live tennis rankings only: the points total the player would hold after winning the next match; null in other rankings. Available since 2026-11-20.
 	PointsIfNextWin *float64 `json:"pointsIfNextWin"`
@@ -3076,6 +3092,10 @@ type RankingRow struct {
 	RowName *string `json:"rowName"`
 	// The family of table the source puts this ranking in, in its own word: "team" for official team and player rankings, "livetennis" for the live tennis race, "utr" for the Universal Tennis Rating, and others. Null when the source does not classify it. Available since 2026-11-27.
 	RankingClass *string `json:"rankingClass"`
+	// UEFA country coefficients: how many of the country's clubs entered this season's UEFA club competitions. Null in other rankings and when the source gives no count. Since 2026-12-13.
+	TotalTeams *int64 `json:"totalTeams"`
+	// UEFA country coefficients: how many of those clubs are still in those competitions (at most totalTeams). Null in other rankings and when the source gives no count. Since 2026-12-13.
+	PlayingTeams *int64 `json:"playingTeams"`
 }
 
 // A bucket of leagues inside a sport, forming the top tier of the league directory.
@@ -5227,6 +5247,10 @@ type CalendarTournament struct {
 	Surface *Surface `json:"surface"`
 	// Ranking points awarded to the champion, which shows the event’s level (a Grand Slam gives 2000, an ATP 250 gives 250); null if the source lists none.
 	TennisPoints *int64 `json:"tennisPoints"`
+	// City where the tournament is played ("Reggio Calabria"). Null when the source does not say. Since 2026-12-13.
+	HostCity *string `json:"hostCity"`
+	// Number of entrants in the main draw (8, 32, 128). Null when the source does not say. Since 2026-12-13.
+	DrawSize *int64 `json:"drawSize"`
 }
 
 // A ban a player is serving in one competition.
@@ -5437,7 +5461,7 @@ type OddsMarket struct {
 	Name string `json:"name"`
 	// Portion of the match the market is settled on: "match" when it covers the whole match in the market’s own sense (see `kind`); otherwise a unit with a number — half1, half2, quarter1…4, period1…3 (ice hockey), set1…, inning1…, map1…, game1…, round1…. Whatever the sport’s division, a half always means half of the match (in basketball, half1 = quarters 1–2). null if our data source’s period label is not recognised (check `name`).
 	Period *string `json:"period"`
-	// Line value: the over / under threshold for a total, or the home side’s handicap for a handicap market. Null for markets without a line.
+	// Line value: the over / under threshold for a total, the home side’s handicap for a handicap market, or the number of the unit a market is split by (MMA “To win in round”: the round; since 2026-12-13). Null for markets without a line.
 	Line *float64 `json:"line"`
 	// `true` for in-play prices — once the match has started and the bookmaker is trading it live.
 	Live bool `json:"live"`
@@ -5726,12 +5750,18 @@ type TrackedEvent struct {
 	Violation *TennisViolation `json:"violation"`
 	// Tennis fault rows: the serve and the call made (net, footFault, other); null on every other event. Since 2026-12-12.
 	Fault *TennisFault `json:"fault"`
+	// Tennis points: what the point took (game, break, set, match) and who stands on a game / break / set / match point for the next one, as the source flags them. Null on other events and on points the source sent without flags (before mid-November 2026). Since 2026-12-13.
+	PointFlags *TennisPointFlags `json:"pointFlags"`
 }
 
 // A player that a tracked event names, taken from the match squad. There is no id: tracked players are not linked to DataSportsAPI player ids.
 type TrackedPlayer struct {
 	// Name as displayed, given name first.
 	Name string `json:"name"`
+	// Given name(s) where the squad list splits the name ("Ruben da Rocha" for "Rodrigues, Ruben da Rocha"). Null when the source gives a single name. Since 2026-12-13.
+	FirstName *string `json:"firstName"`
+	// Surname where the squad list splits the name ("Iling-Junior" for "Iling-Junior, Samuel"). Null when the source gives a single name. Since 2026-12-12.
+	LastName *string `json:"lastName"`
 	// Number on their shirt in this match.
 	ShirtNumber *int64 `json:"shirtNumber"`
 	// Which side the player is on.
@@ -6121,6 +6151,22 @@ type WsPoints struct {
 	Sport string `json:"sport"`
 	// Each innings whose balls changed (normally a single one), starting at its first changed over.
 	Innings []InningsChange `json:"innings"`
+}
+
+// On the fixture:{id} channel of a tennis fixture in play (since 2026-12-13), sent when the point by point changes: a point is played, a game or a set ends. The frame holds the entire object, the same as GET /v2/fixtures/{id}/points (format `tennis`: sets → games → points). It is read every 10 s while someone subscribes (less often while the source has nothing), and once after the finish, and sent only when it differs. Cricket keeps its own `points` frames. Same plans as REST /points (Pro and above; the fixture channel itself is Business and Enterprise). Read GET /v2/fixtures/{id}/points before the first frame.
+type WsPointByPoint struct {
+	Type    string `json:"type"`
+	Channel string `json:"channel"`
+	// One more than the previous seq on this channel (shared with the channel's deltas).
+	Seq int64 `json:"seq"`
+	// Server timestamp in Unix milliseconds.
+	Ts int64 `json:"ts"`
+	// Our fixture id.
+	ID int64 `json:"id"`
+	// Sport slug of the fixture (tennis).
+	Sport string `json:"sport"`
+	// The whole point by point, as GET /v2/fixtures/{id}/points returns it: replace yours.
+	PointByPoint Points `json:"pointByPoint"`
 }
 
 // On the fixture:{id} channel of an esports fixture (since 2026-12-12), sent when the games (maps) list differs from the last one: a map begins or finishes, a map's score (rounds, kills) moves, or the source supplies a finished map's half scores and opening side (typically 20–35 minutes after the map). The frame holds the entire list, the same as GET /v2/fixtures/{id}/games. The server refreshes it every 10 s while the series is live and watched, after each finished map until the source completes it, and whenever a REST read saves a fresh copy. Fetch GET /v2/fixtures/{id}/games before the first frame.
@@ -7054,6 +7100,8 @@ const (
 	IncidentDetailFourPoints IncidentDetail = "fourPoints"
 	// goal (rugby): try scored.
 	IncidentDetailTry IncidentDetail = "try"
+	// goal (rugby): a penalty try, given for foul play that stopped a likely try; nobody is credited with it (`player` null). Since 2026-12-13.
+	IncidentDetailPenaltyTry IncidentDetail = "penaltyTry"
 	// goal (American football): touchdown scored.
 	IncidentDetailTouchdown IncidentDetail = "touchdown"
 	// goal (American football): extra point converted.
@@ -12155,6 +12203,7 @@ var wsFrameTypes = map[string]func() any{
 	"odds":           func() any { return new(WsOdds) },
 	"ping":           func() any { return new(WsPing) },
 	"playByPlay":     func() any { return new(WsPlayByPlay) },
+	"pointByPoint":   func() any { return new(WsPointByPoint) },
 	"points":         func() any { return new(WsPoints) },
 	"pong":           func() any { return new(WsPong) },
 	"race":           func() any { return new(WsRace) },

@@ -1,7 +1,7 @@
 # datasportsapi-go
 
 The official Go client for [DataSportsAPI](https://datasportsapi.com), a real-time
-sports data API covering 25 sports. Every endpoint is a typed method that takes a
+sports data API covering 26 sports. Every endpoint is a typed method that takes a
 `context.Context`, paged lists are range-over-func iterators, and the live stream
 is a loop over frames. Standard library only; Go 1.23 or newer.
 

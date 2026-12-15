@@ -1402,6 +1402,15 @@ func _() {
 	_, _ = res, err
 }
 
+// series.odds
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Series.Odds(ctx, id, &datasportsapi.SeriesOddsParams{})
+	_, _ = res, err
+}
+
 // series.raceStandings
 func _() {
 	ctx := context.Background()

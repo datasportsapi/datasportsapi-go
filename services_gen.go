@@ -2414,6 +2414,19 @@ func (s *SeriesService) Standings(ctx context.Context, id int64, params *SeriesS
 	return out, nil
 }
 
+// Odds calls GET /v2/series/{id}/odds: Series odds.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/races/series-odds/
+func (s *SeriesService) Odds(ctx context.Context, id int64, params *SeriesOddsParams) (*SeriesOddsResponse, error) {
+	out := new(SeriesOddsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/series/"+strconv.FormatInt(id, 10)+"/odds", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RaceStandings calls GET /v2/series/{id}/standings/races: Series standings by race.
 //
 // Plans: free, starter, pro, business, enterprise.
@@ -2898,7 +2911,7 @@ func (s *ExportsService) Get(ctx context.Context, id int64) (*ExportsGetResponse
 
 // LivescoresListParams holds the query parameters of List (GET /v2/livescores). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LivescoresListParams struct {
-	// sport slug as listed by /v2/sports, for example football. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug as listed by /v2/sports, for example football. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// minutes, 1 to 30: also return the fixtures that ended within that window, after the live ones; left out, only matches in play.
 	Finished *int64
@@ -2920,7 +2933,7 @@ func (p *LivescoresListParams) query() url.Values {
 
 // LivescoresWireParams holds the query parameters of Wire (GET /v2/livescores/wire). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LivescoresWireParams struct {
-	// sport slug; only that sport’s moments (all sports when left out). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug; only that sport’s moments (all sports when left out). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// ISO 8601 instant; only moments after it, for example the newest at you already hold.
 	Since *string
@@ -2954,7 +2967,7 @@ func (p *LivescoresWireParams) query() url.Values {
 type FixturesListParams struct {
 	// UTC date as YYYY-MM-DD (a local day with tz), from 1990-01-01 to one year in the future. A multi-day cricket match appears on each day it is played (since 2026-11-24). Required.
 	Date string
-	// sport slug; leave sport, league and category all out to get every sport’s day, read by cursor (since 2026-11-24). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug; leave sport, league and category all out to get every sport’s day, read by cursor (since 2026-11-24). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// league id — returns only that league’s fixtures for the date, on a single page (page has to be 0).
 	League *int64
@@ -3004,7 +3017,7 @@ func (p *FixturesListParams) query() url.Values {
 type FixturesCountsParams struct {
 	// UTC date as YYYY-MM-DD, defaults to today; accepts 1990-01-01 to one year ahead. If sport is omitted, only today is allowed.
 	Date *string
-	// sport slug — breaks the date’s count down by category; those per-category figures are the source’s own, so a day’s total can sit below what /v2/fixtures serves by the number of fixtures whose sides are still undecided (qualifier or TBD slots). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug — breaks the date’s count down by category; those per-category figures are the source’s own, so a day’s total can sit below what /v2/fixtures serves by the number of fixtures whose sides are still undecided (qualifier or TBD slots). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// only together with sport: counts the local day in that zone, the same window /v2/fixtures reads with that tz (an IANA zone or a fixed offset; meta repeats tz, utcFrom and utcTo). Available since 2026-11-24.
 	Tz *string
@@ -3031,7 +3044,7 @@ func (p *FixturesCountsParams) query() url.Values {
 type FixturesSummaryParams struct {
 	// UTC date as YYYY-MM-DD (a local day with tz). Required.
 	Date string
-	// sport slug; with no sport, league or category, every sport’s day, read by cursor. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug; with no sport, league or category, every sport’s day, read by cursor. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// league id, as on /v2/fixtures.
 	League *int64
@@ -3081,7 +3094,7 @@ func (p *FixturesSummaryParams) query() url.Values {
 type FixturesTrendingParams struct {
 	// two-letter Country.code (US, GB, ES …; case-insensitive). Required.
 	Country string
-	// sport slug: keep one sport from the country’s list. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug: keep one sport from the country’s list. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 }
 
@@ -3101,7 +3114,7 @@ func (p *FixturesTrendingParams) query() url.Values {
 type FixturesChangedParams struct {
 	// ISO 8601 instant, exclusive: only fixtures changed after it; at most 7 days back. Required.
 	Since string
-	// sport slug: only that sport's fixtures. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug: only that sport's fixtures. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// the previous page's meta.nextCursor, sent with the same since and sport.
 	Cursor *string
@@ -3239,7 +3252,7 @@ type TeamsStatisticsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3262,7 +3275,7 @@ type TeamsStatisticRanksParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3351,7 +3364,7 @@ type TeamsTopPlayersParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …). A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …). A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 	// restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories.
 	Category *string
@@ -3406,7 +3419,7 @@ type PlayersStatisticsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons; or the league's allTimeSeasonId from /v2/players/{id}/seasons for career totals in that league (since 2026-11-27; refused with 403 history_not_in_plan on plans with a history window). Required.
 	Season int64
-	// a type the season offers according to /seasons (overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw)); when omitted, the season’s native type applies — overall, otherwise regularSeason. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// a type the season offers according to /seasons (overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw)); when omitted, the season’s native type applies — overall, otherwise regularSeason. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3429,7 +3442,7 @@ type PlayersShotChartParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3454,7 +3467,7 @@ type PlayersPitchesParams struct {
 	Season int64
 	// batter (the pitches he faced at the plate) | pitcher (the pitches he threw). One of: batter, pitcher. Required.
 	Role string
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3478,7 +3491,7 @@ type PlayersStatisticsRankingsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// statistics type, one of those the season offers in /v2/players/{id}/seasons. Left out, the season's own default applies: overall, or regularSeason in leagues such as the NBA and NHL; meta.type says which was used. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// statistics type, one of those the season offers in /v2/players/{id}/seasons. Left out, the season's own default applies: overall, or regularSeason in leagues such as the NBA and NHL; meta.type says which was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 }
 
@@ -3600,7 +3613,7 @@ func (p *TransfersListParams) query() url.Values {
 type LeaguesShootingZonesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 	// player (the default) or game. One of: player, game. Default: "player".
 	Per *string
@@ -3750,7 +3763,7 @@ func (p *LeaguesFixturesParams) query() url.Values {
 type LeaguesTopPlayersParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed.
 	Category *string
@@ -3785,7 +3798,7 @@ func (p *LeaguesTopPlayersParams) query() url.Values {
 type LeaguesTopPerformancesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 	// restricts the response to a single statistic key from the list (e.g. topSpeed).
 	Category *string
@@ -3974,7 +3987,7 @@ func (p *LeaguesRecentPerformancesParams) query() url.Values {
 type LeaguesTopTeamsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
 	Type *string
 	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed.
 	Category *string
@@ -4134,7 +4147,7 @@ func (p *LeaguesPlayerOfTheSeasonRaceParams) query() url.Values {
 type LeaguesListParams struct {
 	// category id from /v2/categories; use it on its own, never combined with country.
 	Category *int64
-	// sport slug; must be paired with country. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug; must be paired with country. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// Country.code value, two letters (EN, ES, US, …), case-insensitive; only valid together with sport. A country that has no leagues in that sport gives an empty list, not an error.
 	Country *string
@@ -4159,7 +4172,7 @@ func (p *LeaguesListParams) query() url.Values {
 
 // LeaguesPopularParams holds the query parameters of Popular (GET /v2/leagues/popular). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesPopularParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules. Required.
+	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
 	// two-letter country code of the visitor (TR, GB, US, …; case-insensitive). If omitted, the source’s international list is returned.
 	Country *string
@@ -4194,7 +4207,7 @@ func (p *LeaguesOddsParams) query() url.Values {
 
 // RankingsListParams holds the query parameters of List (GET /v2/rankings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RankingsListParams struct {
-	// sport slug; limits the list to rankings of that sport. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug; limits the list to rankings of that sport. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 }
 
@@ -4211,7 +4224,7 @@ func (p *RankingsListParams) query() url.Values {
 
 // CategoriesListParams holds the query parameters of List (GET /v2/categories). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type CategoriesListParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules. Required.
+	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
 }
 
@@ -4371,6 +4384,28 @@ func (p *SeriesStandingsParams) query() url.Values {
 	return q
 }
 
+// SeriesOddsParams holds the query parameters of Odds (GET /v2/series/{id}/odds). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type SeriesOddsParams struct {
+	// season id from /v2/series/{id}/seasons. Left out, you get the newest season when it already has markets (next year’s prices open before its first race), and otherwise the one in progress; meta.season names the season used.
+	Season *int64
+	// id of a driver or a constructor, from /v2/series/{id}/standings; narrows each market to that one choice where present.
+	Team *int64
+}
+
+func (p *SeriesOddsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Season != nil {
+		q.Set("season", strconv.FormatInt(*p.Season, 10))
+	}
+	if p.Team != nil {
+		q.Set("team", strconv.FormatInt(*p.Team, 10))
+	}
+	return q
+}
+
 // SeriesRaceStandingsParams holds the query parameters of RaceStandings (GET /v2/series/{id}/standings/races). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesRaceStandingsParams struct {
 	// season id from /v2/series/{id}/seasons. Left out, the call answers for the season in progress: the newest season as soon as one of its races has started, and until then the season before it (meta.season names the one served).
@@ -4456,7 +4491,7 @@ func (p *ManagersFixturesParams) query() url.Values {
 
 // VenuesFixturesParams holds the query parameters of Fixtures (GET /v2/venues/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type VenuesFixturesParams struct {
-	// sport slug taken from VenueProfile.sports; when omitted, every sport played at the venue (since 2026-11-23; meta.sport is then null). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules.
+	// sport slug taken from VenueProfile.sports; when omitted, every sport played at the venue (since 2026-11-23; meta.sport is then null). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 	// recent | upcoming; upcoming when omitted. One of: recent, upcoming. Default: "upcoming".
 	Type *string
@@ -4508,7 +4543,7 @@ func (p *SearchQueryParams) query() url.Values {
 
 // OddsListParams holds the query parameters of List (GET /v2/odds). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type OddsListParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules. Required.
+	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
 	// date as YYYY-MM-DD; defaults to the current UTC day (the local day with tz).
 	Date *string

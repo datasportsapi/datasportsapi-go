@@ -609,7 +609,7 @@ func (s *Stream) apply(conn *wsConn, f Frame, msg []byte) {
 		return
 	}
 	switch f.Type {
-	case "snapshot", "fixture", "delta":
+	case "snapshot", "fixture", "delta", "removed":
 	default:
 		return
 	}
@@ -647,6 +647,15 @@ func (s *Stream) apply(conn *wsConn, f Frame, msg []byte) {
 			l.upsert(fx)
 		} else {
 			s.singles[ch] = fx
+		}
+	case "removed":
+		id := idKey(frame["id"])
+		if kind == kindList {
+			if l := s.lists[ch]; l != nil {
+				l.remove(id)
+			}
+		} else if fx := s.singles[ch]; fx != nil && idKey(fx["id"]) == id {
+			s.singles[ch] = nil
 		}
 	case "delta":
 		changes, _ := frame["changes"].(map[string]any)

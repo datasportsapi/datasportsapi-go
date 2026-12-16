@@ -691,3 +691,25 @@ func TestMergeInto(t *testing.T) {
 		t.Errorf("merged %s", b)
 	}
 }
+
+func TestFixturesJSONKeepsUnknownFields(t *testing.T) {
+	s := &Stream{
+		lists:   map[string]*fixtureList{"livescores": {order: []string{"1"}, byID: map[string]map[string]any{"1": {"id": 1.0, "futureField": "kept & sent"}}}},
+		singles: map[string]map[string]any{"fixture:1": {"id": 1.0, "futureField": true}},
+	}
+	got, err := s.FixturesJSON("livescores")
+	if err != nil || string(got) != `[{"futureField":"kept & sent","id":1}]` {
+		t.Fatalf("list: %s %v", got, err)
+	}
+	got, err = s.FixturesJSON("fixture:1")
+	if err != nil || string(got) != `{"futureField":true,"id":1}` {
+		t.Fatalf("single: %s %v", got, err)
+	}
+	got, err = s.FixturesJSON("fixture:2")
+	if err != nil || string(got) != "null" {
+		t.Fatalf("none: %s %v", got, err)
+	}
+	if _, err := s.FixturesJSON("odds:1"); err != ErrNoState {
+		t.Fatalf("odds: %v", err)
+	}
+}

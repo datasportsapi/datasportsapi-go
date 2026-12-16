@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the version of this module.
-const Version = "0.2.20"
+const Version = "0.2.21"
 
 const (
 	// DefaultBaseURL is where the client sends requests unless told otherwise.
@@ -225,6 +225,18 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// Request sends one call to an API path ("/v2/…") with the client's key, timeout,
+// retries and error types, and decodes a 2xx answer into out (a *json.RawMessage
+// keeps the body as the API sent it; nil discards it). The typed methods of the
+// services are the usual way in; Request is for tools that build their calls at run
+// time, such as the dsa command line. body, when not nil, is sent as JSON.
+func (c *Client) Request(ctx context.Context, method, path string, query url.Values, body any, out any) error {
+	if !strings.HasPrefix(path, "/") {
+		return fmt.Errorf("datasportsapi: Request needs a path that starts with /, got %q", path)
+	}
+	return c.do(ctx, strings.ToUpper(method), path, query, body, out)
 }
 
 // do sends one API call, retrying 429 rate_limited and 503 answers, and decodes a

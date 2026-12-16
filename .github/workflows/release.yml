@@ -1,0 +1,86 @@
+# Builds the dsa command line for macOS, Linux and Windows when a version tag
+# (v0.2.21, …) is pushed and attaches the archives, their SHA-256 sums and build
+# provenance to the tag's GitHub release; install.sh downloads from there. The Go
+# module itself needs nothing: the Go proxy reads the tag.
+#
+# The build runs read-only; only the publish job can write. The release is made
+# as a draft, filled, then published, so it is never public without its files.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # build provenance (attest-build-provenance)
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go vet ./... && go test ./...
+      - name: Version matches the tag
+        run: |
+          v="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' client.go)"
+          test "v${v}" = "${GITHUB_REF_NAME}"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Scan for secrets
+        run: node scan-secrets.mjs .
+      - name: Build
+        run: |
+          mkdir dist
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            out="build/${os}_${arch}"; mkdir -p "$out"
+            bin=dsa; [ "$os" = windows ] && bin=dsa.exe
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "${out}/${bin}" ./cmd/dsa
+            cp LICENSE "${out}/"
+            if [ "$os" = windows ]; then
+              (cd "$out" && zip -q "../../dist/dsa_${os}_${arch}.zip" "$bin" LICENSE)
+            else
+              tar -czf "dist/dsa_${os}_${arch}.tar.gz" -C "$out" "$bin" LICENSE
+            fi
+          done
+          (cd dist && sha256sum * > checksums.txt)
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: "dist/dsa_*"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist
+          path: dist
+      - name: Draft, upload, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="The Go module ${TAG} and the dsa command line. Install dsa with: go install github.com/${GH_REPO}/cmd/dsa@${TAG}, or: curl -fsSL https://raw.githubusercontent.com/${GH_REPO}/main/install.sh | sh. Each archive's build provenance can be checked with: gh attestation verify <file> --repo ${GH_REPO}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "$notes"
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --latest

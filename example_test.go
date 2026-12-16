@@ -95,7 +95,7 @@ func ExampleMaxPages() {
 // Live stream (Business and up).
 func ExampleClient_Stream() {
 	client := datasportsapi.NewClient()
-	s, err := client.Stream(ctx, []string{"livescores", "fixture:237609"}, nil)
+	s, err := client.Stream(ctx, []string{"livescores", "fixture:201331"}, nil)
 	if err != nil {
 		log.Fatal(err)
 	}

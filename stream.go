@@ -88,7 +88,7 @@ func channelKind(ch string) int {
 }
 
 // Stream opens the live stream (Business plan and up) and subscribes to channels
-// (livescores, sport:football, fixture:237609, …). It returns once the socket is
+// (livescores, sport:football, fixture:201331, …). It returns once the socket is
 // open; a refused ticket or a failed first connection is returned here. Later on, a
 // ticket refused with 400, 401, 402, 403 or 404 (ErrPaymentRequired once the free
 // trial is over) or an unusable ticket answer ends the stream instead of a reconnect.
@@ -228,6 +228,41 @@ func (s *Stream) Fixtures(channel string) ([]Fixture, error) {
 		return out, fmt.Errorf("datasportsapi: decoding the held fixtures: %w", err)
 	}
 	return out, nil
+}
+
+// FixturesJSON is Fixtures as JSON, field for field as the stream holds them: a
+// list for livescores, sport:*, league:* and team:*, one object (or null) for
+// fixture:{id}. Unlike Fixtures it keeps fields this version of the module does not
+// know and leaves out the ones the API never sent. Other channels: ErrNoState.
+func (s *Stream) FixturesJSON(channel string) (json.RawMessage, error) {
+	kind := channelKind(channel)
+	if kind == kindNone {
+		return nil, ErrNoState
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var held any
+	switch kind {
+	case kindList:
+		list := []any{}
+		if l := s.lists[channel]; l != nil {
+			for _, id := range l.order {
+				list = append(list, l.byID[id])
+			}
+		}
+		held = list
+	case kindSingle:
+		if f := s.singles[channel]; f != nil {
+			held = f
+		}
+	}
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(held); err != nil {
+		return nil, fmt.Errorf("datasportsapi: copying the fixtures: %w", err)
+	}
+	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n")), nil
 }
 
 /* ------------------------------------------------------------- internals */

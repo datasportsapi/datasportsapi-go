@@ -126,7 +126,7 @@ frames where your plan has it) happen inside. A server restart (close code 1012)
 is met with an immediate reconnect.
 
 ```go
-s, err := client.Stream(ctx, []string{"livescores", "fixture:237609"}, nil)
+s, err := client.Stream(ctx, []string{"livescores", "fixture:201331"}, nil)
 if err != nil {
 	log.Fatal(err)
 }
@@ -151,6 +151,27 @@ and `Value`, the frame decoded into its struct (`*WsSnapshot`, `*WsDelta`,
 frames directly. The stream ends on `Close`, when `ctx` ends, or on a fatal close
 (1008 without "reconnect" in the reason, 1013, or a ticket refused for good, such
 as `ErrPaymentRequired` once the free trial is over); `Err` says which.
+
+## Command line: dsa
+
+The module ships `dsa`, every endpoint as a shell command:
+
+```sh
+go install github.com/datasportsapi/datasportsapi-go/cmd/dsa@latest
+# or a prebuilt binary for macOS or Linux
+curl -fsSL https://raw.githubusercontent.com/datasportsapi/datasportsapi-go/main/install.sh | sh
+
+dsa login                                        # checks the key once, keeps it in the OS keychain
+dsa livescores list --sport football -o table
+dsa leagues standings 195828 --season 200386 -o csv
+dsa teams fixtures 42 --type recent --all -o jsonl
+dsa watch fixture:201331 --state                 # Business plan and up
+```
+
+Commands follow the URL: `dsa <group> <action>`, the path's values as arguments and
+the query parameters as flags. `-o json` (the default) prints the whole answer;
+`jsonl`, `table` and `csv` print the rows. `dsa help` lists everything. Docs:
+https://datasportsapi.com/sdks/cli/
 
 ## Security
 

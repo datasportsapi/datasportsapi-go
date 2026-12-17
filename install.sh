@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/datasportsapi/datasportsapi-go/main/install.sh | sh
 #
-# DSA_VERSION=v0.2.21 picks a release; DSA_INSTALL_DIR picks the folder (default
+# DSA_VERSION=v0.2.22 picks a release; DSA_INSTALL_DIR picks the folder (default
 # /usr/local/bin when it is writable, else ~/.local/bin). The archive's SHA-256 is
 # checked against the release's checksums.txt before anything is installed; with the
 # GitHub CLI, `gh attestation verify <archive> --repo datasportsapi/datasportsapi-go`

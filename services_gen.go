@@ -3252,7 +3252,7 @@ type TeamsStatisticsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3275,7 +3275,7 @@ type TeamsStatisticRanksParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3364,7 +3364,7 @@ type TeamsTopPlayersParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …). A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …). A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 	// restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories.
 	Category *string
@@ -3419,7 +3419,7 @@ type PlayersStatisticsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons; or the league's allTimeSeasonId from /v2/players/{id}/seasons for career totals in that league (since 2026-11-27; refused with 403 history_not_in_plan on plans with a history window). Required.
 	Season int64
-	// a type the season offers according to /seasons (overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw)); when omitted, the season’s native type applies — overall, otherwise regularSeason. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// a type the season offers according to /seasons (overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds)); when omitted, the season’s native type applies — overall, otherwise regularSeason. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3442,7 +3442,7 @@ type PlayersShotChartParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3467,7 +3467,7 @@ type PlayersPitchesParams struct {
 	Season int64
 	// batter (the pitches he faced at the plate) | pitcher (the pitches he threw). One of: batter, pitcher. Required.
 	Role string
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3491,7 +3491,7 @@ type PlayersStatisticsRankingsParams struct {
 	League int64
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// statistics type, one of those the season offers in /v2/players/{id}/seasons. Left out, the season's own default applies: overall, or regularSeason in leagues such as the NBA and NHL; meta.type says which was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// statistics type, one of those the season offers in /v2/players/{id}/seasons. Left out, the season's own default applies: overall, or regularSeason in leagues such as the NBA and NHL; meta.type says which was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3613,7 +3613,7 @@ func (p *TransfersListParams) query() url.Values {
 type LeaguesShootingZonesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …); meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 	// player (the default) or game. One of: player, game. Default: "player".
 	Per *string
@@ -3763,7 +3763,7 @@ func (p *LeaguesFixturesParams) query() url.Values {
 type LeaguesTopPlayersParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed.
 	Category *string
@@ -3798,7 +3798,7 @@ func (p *LeaguesTopPlayersParams) query() url.Values {
 type LeaguesTopPerformancesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 	// restricts the response to a single statistic key from the list (e.g. topSpeed).
 	Category *string
@@ -3987,7 +3987,7 @@ func (p *LeaguesRecentPerformancesParams) query() url.Values {
 type LeaguesTopTeamsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16.
+	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …); meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed.
 	Category *string

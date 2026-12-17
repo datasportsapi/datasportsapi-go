@@ -1,5 +1,5 @@
 # Builds the dsa command line for macOS, Linux and Windows when a version tag
-# (v0.2.21, …) is pushed and attaches the archives, their SHA-256 sums and build
+# (v0.2.22, …) is pushed and attaches the archives, their SHA-256 sums and build
 # provenance to the tag's GitHub release; install.sh downloads from there. The Go
 # module itself needs nothing: the Go proxy reads the tag.
 #

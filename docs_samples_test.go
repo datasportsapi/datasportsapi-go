@@ -1586,6 +1586,202 @@ func _() {
 	_, _ = res, err
 }
 
+// premium.sports
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Premium.Sports(ctx)
+	_, _ = res, err
+}
+
+// premium.competitions
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var sport string
+	res, err := client.Premium.Competitions(ctx, &datasportsapi.PremiumCompetitionsParams{Sport: sport})
+	_, _ = res, err
+}
+
+// premium.competition
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.Competition(ctx, id)
+	_, _ = res, err
+}
+
+// premium.events
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Premium.Events(ctx, &datasportsapi.PremiumEventsParams{})
+	_, _ = res, err
+}
+
+// premium.liveEvents
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Premium.LiveEvents(ctx, &datasportsapi.PremiumLiveEventsParams{})
+	_, _ = res, err
+}
+
+// premium.event
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.Event(ctx, id)
+	_, _ = res, err
+}
+
+// premium.eventMarkets
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.EventMarkets(ctx, id, &datasportsapi.PremiumEventMarketsParams{})
+	_, _ = res, err
+}
+
+// premium.eventMarket
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var marketId int64
+	res, err := client.Premium.EventMarket(ctx, id, marketId)
+	_, _ = res, err
+}
+
+// premium.eventHistory
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.EventHistory(ctx, id, &datasportsapi.PremiumEventHistoryParams{})
+	_, _ = res, err
+}
+
+// premium.eventResult
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.EventResult(ctx, id)
+	_, _ = res, err
+}
+
+// premium.fixtureMarkets
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.FixtureMarkets(ctx, id)
+	_, _ = res, err
+}
+
+// premium.marketTypes
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var sport string
+	res, err := client.Premium.MarketTypes(ctx, &datasportsapi.PremiumMarketTypesParams{Sport: sport})
+	_, _ = res, err
+}
+
+// premium.results
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var date string
+	res, err := client.Premium.Results(ctx, &datasportsapi.PremiumResultsParams{Date: date})
+	_, _ = res, err
+}
+
+// premium.outrights
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Premium.Outrights(ctx, &datasportsapi.PremiumOutrightsParams{})
+	_, _ = res, err
+}
+
+// premium.outright
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.Outright(ctx, id)
+	_, _ = res, err
+}
+
+// premium.racingMeetings
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var sport string
+	var date string
+	res, err := client.Premium.RacingMeetings(ctx, &datasportsapi.PremiumRacingMeetingsParams{Sport: sport, Date: date})
+	_, _ = res, err
+}
+
+// premium.racingMeeting
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.RacingMeeting(ctx, id)
+	_, _ = res, err
+}
+
+// premium.nextRaces
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Premium.NextRaces(ctx, &datasportsapi.PremiumNextRacesParams{})
+	_, _ = res, err
+}
+
+// premium.race
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.Race(ctx, id)
+	_, _ = res, err
+}
+
+// premium.raceResult
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	res, err := client.Premium.RaceResult(ctx, id)
+	_, _ = res, err
+}
+
+// premium.raceResults
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var sport string
+	var date string
+	res, err := client.Premium.RaceResults(ctx, &datasportsapi.PremiumRaceResultsParams{Sport: sport, Date: date})
+	_, _ = res, err
+}
+
+// premium.antepost
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var sport string
+	res, err := client.Premium.Antepost(ctx, &datasportsapi.PremiumAntepostParams{Sport: sport})
+	_, _ = res, err
+}
+
 // tracking.get
 func _() {
 	ctx := context.Background()

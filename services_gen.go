@@ -43,8 +43,10 @@ type services struct {
 	Venues *VenuesService
 	// Search: One query across teams, players, leagues, managers, referees, series, races, fixtures and venues. The quickest way to the ids every other endpoint asks for.
 	Search *SearchService
-	// Odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+	// Standard odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 	Odds *OddsService
+	// Premium odds: A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. Live in-play markets are served now (/v2/premium-odds/sports lists the sports); pre-match markets, outrights and racing are being added. Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+	Premium *PremiumService
 	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 	Tracking *TrackingService
 	// Season exports: This group turns one league season into downloadable files. The work happens in the background: the create call returns at once, the status call tells you when the build is done, and the finished export carries a download link for each file. The files hold the same data the season’s own endpoints return. An account may start 20 exports per UTC day, and every export is kept for 7 days. The group belongs to the Business and Enterprise plans and respects the plan’s history window: a season that had already ended when the window begins answers 403 history_not_in_plan. The window is 90 days on Business; Enterprise has no limit.
@@ -69,6 +71,7 @@ func (c *Client) initServices() {
 	c.Venues = &VenuesService{c: c}
 	c.Search = &SearchService{c: c}
 	c.Odds = &OddsService{c: c}
+	c.Premium = &PremiumService{c: c}
 	c.Tracking = &TrackingService{c: c}
 	c.Exports = &ExportsService{c: c}
 }
@@ -2735,7 +2738,7 @@ func (s *SearchService) QueryPages(ctx context.Context, params *SearchQueryParam
 	}
 }
 
-// OddsService groups the Odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+// OddsService groups the Standard odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 type OddsService struct{ c *Client }
 
 // List calls GET /v2/odds: Odds by day.
@@ -2746,6 +2749,295 @@ type OddsService struct{ c *Client }
 func (s *OddsService) List(ctx context.Context, params *OddsListParams) (*OddsListResponse, error) {
 	out := new(OddsListResponse)
 	if err := s.c.do(ctx, "GET", "/v2/odds", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PremiumService groups the Premium odds endpoints. A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. Live in-play markets are served now (/v2/premium-odds/sports lists the sports); pre-match markets, outrights and racing are being added. Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+type PremiumService struct{ c *Client }
+
+// Sports calls GET /v2/premium-odds/sports: Premium sports.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/sports/
+func (s *PremiumService) Sports(ctx context.Context) (*PremiumSportsResponse, error) {
+	out := new(PremiumSportsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/sports", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Competitions calls GET /v2/premium-odds/competitions: Premium competitions.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/competitions/
+func (s *PremiumService) Competitions(ctx context.Context, params *PremiumCompetitionsParams) (*PremiumCompetitionsResponse, error) {
+	out := new(PremiumCompetitionsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/competitions", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Competition calls GET /v2/premium-odds/competitions/{id}: Premium competition.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/competition/
+func (s *PremiumService) Competition(ctx context.Context, id int64) (*PremiumCompetitionResponse, error) {
+	out := new(PremiumCompetitionResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/competitions/"+strconv.FormatInt(id, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Events calls GET /v2/premium-odds/events: Premium events.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/events/
+func (s *PremiumService) Events(ctx context.Context, params *PremiumEventsParams) (*PremiumEventsResponse, error) {
+	out := new(PremiumEventsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// LiveEvents calls GET /v2/premium-odds/events/live: Live premium events.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/live-events/
+func (s *PremiumService) LiveEvents(ctx context.Context, params *PremiumLiveEventsParams) (*PremiumLiveEventsResponse, error) {
+	out := new(PremiumLiveEventsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/live", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Event calls GET /v2/premium-odds/events/{id}: Premium event.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/event/
+func (s *PremiumService) Event(ctx context.Context, id int64) (*PremiumEventResponse, error) {
+	out := new(PremiumEventResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/"+strconv.FormatInt(id, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EventMarkets calls GET /v2/premium-odds/events/{id}/markets: Event markets.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/event-markets/
+func (s *PremiumService) EventMarkets(ctx context.Context, id int64, params *PremiumEventMarketsParams) (*PremiumEventMarketsResponse, error) {
+	out := new(PremiumEventMarketsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/"+strconv.FormatInt(id, 10)+"/markets", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EventMarket calls GET /v2/premium-odds/events/{id}/markets/{marketId}: Event market.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/event-market/
+func (s *PremiumService) EventMarket(ctx context.Context, id int64, marketId int64) (*PremiumEventMarketResponse, error) {
+	out := new(PremiumEventMarketResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/"+strconv.FormatInt(id, 10)+"/markets/"+strconv.FormatInt(marketId, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EventHistory calls GET /v2/premium-odds/events/{id}/history: Price history.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/event-history/
+func (s *PremiumService) EventHistory(ctx context.Context, id int64, params *PremiumEventHistoryParams) (*PremiumEventHistoryResponse, error) {
+	out := new(PremiumEventHistoryResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/"+strconv.FormatInt(id, 10)+"/history", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EventResult calls GET /v2/premium-odds/events/{id}/result: Event result.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/event-result/
+func (s *PremiumService) EventResult(ctx context.Context, id int64) (*PremiumEventResultResponse, error) {
+	out := new(PremiumEventResultResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/events/"+strconv.FormatInt(id, 10)+"/result", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// FixtureMarkets calls GET /v2/premium-odds/fixtures/{id}/markets: Fixture premium markets.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/fixture-markets/
+func (s *PremiumService) FixtureMarkets(ctx context.Context, id int64) (*PremiumFixtureMarketsResponse, error) {
+	out := new(PremiumFixtureMarketsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/fixtures/"+strconv.FormatInt(id, 10)+"/markets", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// MarketTypes calls GET /v2/premium-odds/market-types: Market types.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/market-types/
+func (s *PremiumService) MarketTypes(ctx context.Context, params *PremiumMarketTypesParams) (*PremiumMarketTypesResponse, error) {
+	out := new(PremiumMarketTypesResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/market-types", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Results calls GET /v2/premium-odds/results: Premium results.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/results/
+func (s *PremiumService) Results(ctx context.Context, params *PremiumResultsParams) (*PremiumResultsResponse, error) {
+	out := new(PremiumResultsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/results", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Outrights calls GET /v2/premium-odds/outrights: Premium outrights.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/outrights/
+func (s *PremiumService) Outrights(ctx context.Context, params *PremiumOutrightsParams) (*PremiumOutrightsResponse, error) {
+	out := new(PremiumOutrightsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/outrights", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Outright calls GET /v2/premium-odds/outrights/{id}: Premium outright.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/outright/
+func (s *PremiumService) Outright(ctx context.Context, id int64) (*PremiumOutrightResponse, error) {
+	out := new(PremiumOutrightResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/outrights/"+strconv.FormatInt(id, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RacingMeetings calls GET /v2/premium-odds/racing/meetings: Racing meetings.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/racing-meetings/
+func (s *PremiumService) RacingMeetings(ctx context.Context, params *PremiumRacingMeetingsParams) (*PremiumRacingMeetingsResponse, error) {
+	out := new(PremiumRacingMeetingsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/meetings", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RacingMeeting calls GET /v2/premium-odds/racing/meetings/{id}: Racing meeting.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/racing-meeting/
+func (s *PremiumService) RacingMeeting(ctx context.Context, id int64) (*PremiumRacingMeetingResponse, error) {
+	out := new(PremiumRacingMeetingResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/meetings/"+strconv.FormatInt(id, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// NextRaces calls GET /v2/premium-odds/racing/races/next: Next races.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/next-races/
+func (s *PremiumService) NextRaces(ctx context.Context, params *PremiumNextRacesParams) (*PremiumNextRacesResponse, error) {
+	out := new(PremiumNextRacesResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/races/next", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Race calls GET /v2/premium-odds/racing/races/{id}: Race card.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/race/
+func (s *PremiumService) Race(ctx context.Context, id int64) (*PremiumRaceResponse, error) {
+	out := new(PremiumRaceResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/races/"+strconv.FormatInt(id, 10), nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RaceResult calls GET /v2/premium-odds/racing/races/{id}/result: Race result.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/race-result/
+func (s *PremiumService) RaceResult(ctx context.Context, id int64) (*PremiumRaceResultResponse, error) {
+	out := new(PremiumRaceResultResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/races/"+strconv.FormatInt(id, 10)+"/result", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// RaceResults calls GET /v2/premium-odds/racing/results: Race results.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/race-results/
+func (s *PremiumService) RaceResults(ctx context.Context, params *PremiumRaceResultsParams) (*PremiumRaceResultsResponse, error) {
+	out := new(PremiumRaceResultsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/results", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Antepost calls GET /v2/premium-odds/racing/antepost: Ante-post races.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/premium/antepost/
+func (s *PremiumService) Antepost(ctx context.Context, params *PremiumAntepostParams) (*PremiumAntepostResponse, error) {
+	out := new(PremiumAntepostResponse)
+	if err := s.c.do(ctx, "GET", "/v2/premium-odds/racing/antepost", params.query(), nil, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -4562,6 +4854,349 @@ func (p *OddsListParams) query() url.Values {
 	}
 	if p.Tz != nil {
 		q.Set("tz", *p.Tz)
+	}
+	return q
+}
+
+// PremiumCompetitionsParams holds the query parameters of Competitions (GET /v2/premium-odds/competitions). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumCompetitionsParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports. Required.
+	Sport string
+	// region name in the source's spelling (England).
+	Region *string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumCompetitionsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("sport", p.Sport)
+	if p.Region != nil {
+		q.Set("region", *p.Region)
+	}
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumEventsParams holds the query parameters of Events (GET /v2/premium-odds/events). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumEventsParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports.
+	Sport *string
+	// premium odds competition id.
+	Competition *int64
+	// our fixture id; returns the events its odds reference.
+	Fixture *int64
+	// prematch, inplay or ended; without it, prematch and inplay. One of: prematch, inplay, ended.
+	Phase *string
+	// earliest start time (ISO 8601).
+	From *string
+	// latest start time (ISO 8601).
+	To *string
+	// only events changed after this moment (ISO 8601).
+	UpdatedSince *string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumEventsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	if p.Competition != nil {
+		q.Set("competition", strconv.FormatInt(*p.Competition, 10))
+	}
+	if p.Fixture != nil {
+		q.Set("fixture", strconv.FormatInt(*p.Fixture, 10))
+	}
+	if p.Phase != nil {
+		q.Set("phase", *p.Phase)
+	}
+	if p.From != nil {
+		q.Set("from", *p.From)
+	}
+	if p.To != nil {
+		q.Set("to", *p.To)
+	}
+	if p.UpdatedSince != nil {
+		q.Set("updatedSince", *p.UpdatedSince)
+	}
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumLiveEventsParams holds the query parameters of LiveEvents (GET /v2/premium-odds/events/live). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumLiveEventsParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports.
+	Sport *string
+}
+
+func (p *PremiumLiveEventsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	return q
+}
+
+// PremiumEventMarketsParams holds the query parameters of EventMarkets (GET /v2/premium-odds/events/{id}/markets). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumEventMarketsParams struct {
+	// prematch or inplay. One of: prematch, inplay.
+	Phase *string
+	// market group name as the source shows it.
+	Group *string
+	// market type id from /v2/premium-odds/market-types.
+	Type *int64
+}
+
+func (p *PremiumEventMarketsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Phase != nil {
+		q.Set("phase", *p.Phase)
+	}
+	if p.Group != nil {
+		q.Set("group", *p.Group)
+	}
+	if p.Type != nil {
+		q.Set("type", strconv.FormatInt(*p.Type, 10))
+	}
+	return q
+}
+
+// PremiumEventHistoryParams holds the query parameters of EventHistory (GET /v2/premium-odds/events/{id}/history). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumEventHistoryParams struct {
+	// restrict to one market id.
+	Market *int64
+	// restrict to one selection id.
+	Selection *int64
+	// only changes after this moment (ISO 8601).
+	Since *string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 1000. Default: 200.
+	Limit *int64
+}
+
+func (p *PremiumEventHistoryParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Market != nil {
+		q.Set("market", strconv.FormatInt(*p.Market, 10))
+	}
+	if p.Selection != nil {
+		q.Set("selection", strconv.FormatInt(*p.Selection, 10))
+	}
+	if p.Since != nil {
+		q.Set("since", *p.Since)
+	}
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumMarketTypesParams holds the query parameters of MarketTypes (GET /v2/premium-odds/market-types). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumMarketTypesParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports. Required.
+	Sport string
+}
+
+func (p *PremiumMarketTypesParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("sport", p.Sport)
+	return q
+}
+
+// PremiumResultsParams holds the query parameters of Results (GET /v2/premium-odds/results). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumResultsParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports.
+	Sport *string
+	// UTC day, YYYY-MM-DD. Required.
+	Date string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumResultsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	q.Set("date", p.Date)
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumOutrightsParams holds the query parameters of Outrights (GET /v2/premium-odds/outrights). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumOutrightsParams struct {
+	// premium odds sport slug, as listed by /v2/premium-odds/sports.
+	Sport *string
+	// premium odds competition id.
+	Competition *int64
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumOutrightsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	if p.Competition != nil {
+		q.Set("competition", strconv.FormatInt(*p.Competition, 10))
+	}
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumRacingMeetingsParams holds the query parameters of RacingMeetings (GET /v2/premium-odds/racing/meetings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumRacingMeetingsParams struct {
+	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting. Required.
+	Sport string
+	// UTC day, YYYY-MM-DD. Required.
+	Date string
+	// region name in the source's spelling.
+	Region *string
+}
+
+func (p *PremiumRacingMeetingsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("sport", p.Sport)
+	q.Set("date", p.Date)
+	if p.Region != nil {
+		q.Set("region", *p.Region)
+	}
+	return q
+}
+
+// PremiumNextRacesParams holds the query parameters of NextRaces (GET /v2/premium-odds/racing/races/next). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumNextRacesParams struct {
+	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting.
+	Sport *string
+	// number of races, 1 to 50. Default: 10.
+	Limit *int64
+}
+
+func (p *PremiumNextRacesParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Sport != nil {
+		q.Set("sport", *p.Sport)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumRaceResultsParams holds the query parameters of RaceResults (GET /v2/premium-odds/racing/results). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumRaceResultsParams struct {
+	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting. Required.
+	Sport string
+	// UTC day, YYYY-MM-DD. Required.
+	Date string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumRaceResultsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("sport", p.Sport)
+	q.Set("date", p.Date)
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
+// PremiumAntepostParams holds the query parameters of Antepost (GET /v2/premium-odds/racing/antepost). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PremiumAntepostParams struct {
+	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting. Required.
+	Sport string
+	// `meta.nextCursor` of the previous page.
+	Cursor *string
+	// rows per page, 1 to 200. Default: 50.
+	Limit *int64
+}
+
+func (p *PremiumAntepostParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("sport", p.Sport)
+	if p.Cursor != nil {
+		q.Set("cursor", *p.Cursor)
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
 	}
 	return q
 }

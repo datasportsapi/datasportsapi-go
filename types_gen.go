@@ -6800,7 +6800,7 @@ type WsSnapshot struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// Sent when a single fixture changes. On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}), every delta concerns a fixture the channel already sent you, either in its snapshot or as a `fixture` frame, and a fixture that drops out of the channel (finished, canceled) receives one final delta reporting that. Deltas cover both live-feed updates and the corrections a board refresh produces. Since 2026-12-07 a step backwards (a score that goes DOWN, an earlier period, a finished match in play again) waits for a second look: about a second after it comes in, the event is read again, and only if that read agrees (a goal disallowed, a basket corrected) is the delta sent, roughly a second later than it used to be; if the read disagrees, or the source reverts first, you get nothing. A match that goes back twice inside 10 minutes to a state it had already left (same scores on both sides, same period) counts as flapping: none of those returns is sent until it has stayed quiet for 10 minutes. Rising scores and periods that move on are sent at once. REST, webhooks and the livescores and fixture:{id} deltas apply the same check. A REST refetch of /fixtures/{id} may still be a few seconds ahead, so resync from time to time if you need exact values.
+// Sent when a single fixture changes. On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}), every delta concerns a fixture the channel already sent you, either in its snapshot or as a `fixture` frame, and a fixture that drops out of the channel (finished, canceled) receives a delta reporting that, and figures that settle up to 30 minutes after the finish (the score, the winner, per-period numbers; a last point can land right after the match reads as ended) arrive as one more delta on those channels. Anything corrected after that window never comes through them, since the fixture is gone from the set: read it on `fixture:{id}`, in the live wire, through fixture.score / fixture.status webhooks, or by polling `GET /v2/fixtures/changed`. Deltas cover both live-feed updates and the corrections a board refresh produces. Since 2026-12-07 a step backwards (a score that goes DOWN, an earlier period, a finished match in play again) waits for a second look: about a second after it comes in, the event is read again, and only if that read agrees (a goal disallowed, a basket corrected) is the delta sent, roughly a second later than it used to be; if the read disagrees, or the source reverts first, you get nothing. A match that goes back twice inside 10 minutes to a state it had already left (same scores on both sides, same period) counts as flapping: none of those returns is sent until it has stayed quiet for 10 minutes. Rising scores and periods that move on are sent at once. REST, webhooks and the livescores and fixture:{id} deltas apply the same check. A REST refetch of /fixtures/{id} may still be a few seconds ahead, so resync from time to time if you need exact values.
 type WsDelta struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -10940,8 +10940,9 @@ type FixturesWinProbabilitySourceResponse struct {
 
 // count, plus team or player in basketball, whichever the request named
 type FixturesShotmapMeta struct {
-	Count *int64  `json:"count,omitempty"`
-	Team  *string `json:"team,omitempty"`
+	Count  *int64  `json:"count,omitempty"`
+	Team   *string `json:"team,omitempty"`
+	Player *int64  `json:"player,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11070,6 +11071,7 @@ type FixturesPlayerOfTheMatchResponse struct {
 
 // count
 type FixturesPointSequenceMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11325,6 +11327,7 @@ type TeamsFixturesMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	Discipline  *string `json:"discipline,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11339,7 +11342,8 @@ type TeamsFixturesResponse struct {
 
 // count, supportStaff
 type TeamsSquadMeta struct {
-	Count *int64 `json:"count,omitempty"`
+	Count        *int64               `json:"count,omitempty"`
+	SupportStaff []SupportStaffMember `json:"supportStaff,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11354,6 +11358,7 @@ type TeamsSquadResponse struct {
 
 // count
 type TeamsDepthChartMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11368,8 +11373,9 @@ type TeamsDepthChartResponse struct {
 
 // arrivalCount, departureCount; historyFrom when your plan's window left older moves out
 type TeamsTransfersMeta struct {
-	ArrivalCount   *int64 `json:"arrivalCount,omitempty"`
-	DepartureCount *int64 `json:"departureCount,omitempty"`
+	ArrivalCount   *int64  `json:"arrivalCount,omitempty"`
+	DepartureCount *int64  `json:"departureCount,omitempty"`
+	HistoryFrom    *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11451,6 +11457,7 @@ type TeamsRaceCareerResponse struct {
 
 // count
 type TeamsRaceSeasonsMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11670,6 +11677,8 @@ type TeamsFeaturedFixtureResponse struct {
 
 // count, and historyFrom if your plan caused older matches to be dropped
 type TeamsPerformanceMeta struct {
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11684,6 +11693,7 @@ type TeamsPerformanceResponse struct {
 
 // count
 type TeamsFeaturedPlayersMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11698,6 +11708,7 @@ type TeamsFeaturedPlayersResponse struct {
 
 // count
 type TeamsRecentLeaguesMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11712,6 +11723,7 @@ type TeamsRecentLeaguesResponse struct {
 
 // count
 type TeamsVideosMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11740,7 +11752,8 @@ type PlayersGetResponse struct {
 
 // count; historyFrom when your plan's window left older moves out
 type PlayersTransfersMeta struct {
-	Count *int64 `json:"count,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11764,6 +11777,7 @@ type TransfersListMeta struct {
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11980,6 +11994,8 @@ type PlayersCareerResponse struct {
 
 // count (lines), and historyFrom if your plan caused older lines to be dropped
 type PlayersLastYearMeta struct {
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -11994,6 +12010,7 @@ type PlayersLastYearResponse struct {
 
 // count
 type PlayersVideosMeta struct {
+	Count *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -12298,10 +12315,11 @@ type LeaguesDraftInfoResponse struct {
 
 // league, page, count, hasNextPage; historyFrom when your plan's window left older moves out
 type LeaguesTransfersMeta struct {
-	League      *int64 `json:"league,omitempty"`
-	Page        *int64 `json:"page,omitempty"`
-	Count       *int64 `json:"count,omitempty"`
-	HasNextPage *bool  `json:"hasNextPage,omitempty"`
+	League      *int64  `json:"league,omitempty"`
+	Page        *int64  `json:"page,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -13001,7 +13019,8 @@ type AgenciesPlayersResponse struct {
 
 // count; historyFrom when your plan's window left older moves out
 type AgenciesTransfersMeta struct {
-	Count *int64 `json:"count,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }
@@ -13177,6 +13196,8 @@ type FixturesStreakOddsResponse struct {
 
 // season, count (number of markets)
 type LeaguesOddsMeta struct {
+	Season *int64 `json:"season,omitempty"`
+	Count  *int64 `json:"count,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }

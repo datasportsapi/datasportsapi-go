@@ -78,7 +78,7 @@ var commands = []command{
 	{Group: "fixtures", Action: "series", Method: "GET", Path: "/v2/fixtures/{id}/series", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Playoff series", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/series/", Flags: []flagSpec{}},
 	{Group: "fixtures", Action: "shotmap", Method: "GET", Path: "/v2/fixtures/{id}/shotmap", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Shot map", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/shotmap/", Flags: []flagSpec{
 		{Name: "team", Type: "string", Required: false, Enum: []string{"home", "away"}, Desc: "basketball only: home | away, because each team’s chart is served separately; every other sport rejects it."},
-		{Name: "player", Type: "string", Required: false, Enum: []string{}, Desc: "basketball only, in place of team: a player id, to get that one player’s shots, each with the quarter it was taken in (period)"},
+		{Name: "player", Type: "integer", Required: false, Enum: []string{}, Desc: "basketball only, in place of team: a player id, to get that one player’s shots, each with the quarter it was taken in (period)"},
 	}},
 	{Group: "fixtures", Action: "standings", Method: "GET", Path: "/v2/fixtures/{id}/standings", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Fixture standings", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/standings/", Flags: []flagSpec{
 		{Name: "type", Type: "string", Required: false, Enum: []string{"overall", "home", "away"}, Desc: "which games count: overall (all of them; the default), home or away (only that side’s games)"},
@@ -151,7 +151,7 @@ var commands = []command{
 		{Name: "country", Type: "string", Required: false, Enum: []string{}, Desc: "Country.code value, two letters (EN, ES, US, …), case-insensitive; only valid together with sport."},
 	}},
 	{Group: "leagues", Action: "odds", Method: "GET", Path: "/v2/leagues/{id}/odds", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "League odds", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/odds/leagues-odds/", Flags: []flagSpec{
-		{Name: "season", Type: "string", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
 	}},
 	{Group: "leagues", Action: "player-of-the-season", Method: "GET", Path: "/v2/leagues/{id}/player-of-the-season", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Player of the season", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/player-of-the-season/", Flags: []flagSpec{
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},

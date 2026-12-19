@@ -3462,7 +3462,7 @@ type FixturesShotmapParams struct {
 	// basketball only: home | away, because each team’s chart is served separately; every other sport rejects it. Basketball needs either team or player. One of: home, away.
 	Team *string
 	// basketball only, in place of team: a player id, to get that one player’s shots, each with the quarter it was taken in (period).
-	Player *string
+	Player *int64
 }
 
 func (p *FixturesShotmapParams) query() url.Values {
@@ -3474,7 +3474,7 @@ func (p *FixturesShotmapParams) query() url.Values {
 		q.Set("team", *p.Team)
 	}
 	if p.Player != nil {
-		q.Set("player", *p.Player)
+		q.Set("player", strconv.FormatInt(*p.Player, 10))
 	}
 	return q
 }
@@ -4485,7 +4485,7 @@ func (p *LeaguesPopularParams) query() url.Values {
 // LeaguesOddsParams holds the query parameters of Odds (GET /v2/leagues/{id}/odds). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesOddsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
-	Season string
+	Season int64
 }
 
 func (p *LeaguesOddsParams) query() url.Values {
@@ -4493,7 +4493,7 @@ func (p *LeaguesOddsParams) query() url.Values {
 	if p == nil {
 		return q
 	}
-	q.Set("season", p.Season)
+	q.Set("season", strconv.FormatInt(p.Season, 10))
 	return q
 }
 

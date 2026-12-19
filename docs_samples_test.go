@@ -1572,7 +1572,7 @@ func _() {
 	ctx := context.Background()
 	client := datasportsapi.NewClient()
 	var id int64
-	var season string
+	var season int64
 	res, err := client.Leagues.Odds(ctx, id, &datasportsapi.LeaguesOddsParams{Season: season})
 	_, _ = res, err
 }

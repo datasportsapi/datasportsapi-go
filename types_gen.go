@@ -6241,6 +6241,10 @@ type PremiumEvent struct {
 	Refs *PremiumEventRefs `json:"refs,omitempty"`
 	// Time of the last change we saw at the source, ISO 8601 in UTC.
 	UpdatedAt string `json:"updatedAt"`
+	// In play only (since 2026-12-19): true while the source sends no fresh data for this event; its prices are then the last ones seen, and we do not suspend its markets. The `eventStale` frame keeps it current.
+	Stale *bool `json:"stale,omitempty"`
+	// In play only. While `stale`, the moment the silence began: our last received change for the event, or, if none came since, when we started watching it. null when not stale.
+	StaleSince *string `json:"staleSince,omitempty"`
 }
 
 // The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
@@ -6278,6 +6282,10 @@ type PremiumLiveEvent struct {
 	Refs *PremiumLiveEventRefs `json:"refs,omitempty"`
 	// Time of the last change we saw at the source, ISO 8601 in UTC.
 	UpdatedAt string `json:"updatedAt"`
+	// In play only (since 2026-12-19): true while the source sends no fresh data for this event; its prices are then the last ones seen, and we do not suspend its markets. The `eventStale` frame keeps it current.
+	Stale *bool `json:"stale,omitempty"`
+	// In play only. While `stale`, the moment the silence began: our last received change for the event, or, if none came since, when we started watching it. null when not stale.
+	StaleSince *string `json:"staleSince,omitempty"`
 	// The headline markets the source shows for that sport in its in-play overview.
 	Headline []PremiumMarket `json:"headline"`
 }
@@ -7496,6 +7504,22 @@ const (
 	WsPremiumEventRemovedReasonEnded   WsPremiumEventRemovedReason = "ended"
 	WsPremiumEventRemovedReasonRemoved WsPremiumEventRemovedReason = "removed"
 )
+
+// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport} (since 2026-12-19). An in-play event's data went quiet (`stale: true`) or flows again (`stale: false`); one frame per change, and an event can go stale more than once. Write `stale` and `staleSince` onto the event. An event that leaves play while stale gets no `stale: false`: its `eventRemoved` closes it. Prices stay as last shown by the source and we do not suspend markets because of it.
+type WsPremiumEventStale struct {
+	Type    string `json:"type"`
+	Channel string `json:"channel"`
+	// Previous seq + 1 on this channel.
+	Seq int64 `json:"seq"`
+	// Server time, Unix milliseconds.
+	Ts int64 `json:"ts"`
+	// Id of the event.
+	EventID int64 `json:"eventId"`
+	// true: the source sends no fresh data for the event; false: data is flowing again.
+	Stale bool `json:"stale"`
+	// While stale, when the silence began: our last received change for the event, or, if none came since, when we started watching it. null when not stale.
+	StaleSince *string `json:"staleSince"`
+}
 
 // One of the two sides in a fixture.
 type Side string
@@ -13735,6 +13759,7 @@ var wsFrameTypes = map[string]func() any{
 	"eventAdded":          func() any { return new(WsPremiumEventAdded) },
 	"eventRemoved":        func() any { return new(WsPremiumEventRemoved) },
 	"events":              func() any { return new(WsEvents) },
+	"eventStale":          func() any { return new(WsPremiumEventStale) },
 	"eventState":          func() any { return new(WsPremiumEventState) },
 	"fixture":             func() any { return new(WsFixture) },
 	"games":               func() any { return new(WsGames) },

@@ -13432,9 +13432,10 @@ type PremiumEventMarketResponse struct {
 
 // limit, count, nextCursor (null on the final page; pages run in id order), archivedBefore
 type PremiumEventHistoryMeta struct {
-	Limit      *int64  `json:"limit,omitempty"`
-	Count      *int64  `json:"count,omitempty"`
-	NextCursor *string `json:"nextCursor,omitempty"`
+	Limit          *int64  `json:"limit,omitempty"`
+	Count          *int64  `json:"count,omitempty"`
+	NextCursor     *string `json:"nextCursor,omitempty"`
+	ArchivedBefore *string `json:"archivedBefore,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media *string `json:"media,omitempty"`
 }

@@ -1,9 +1,13 @@
 # datasportsapi-go
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/datasportsapi/datasportsapi-go.svg)](https://pkg.go.dev/github.com/datasportsapi/datasportsapi-go) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/datasportsapi/datasportsapi-go/blob/main/LICENSE) [![Sports API](https://img.shields.io/badge/sports%20API-26%20sports-d4ff3a)](https://datasportsapi.com/?ref=github)
+
 The official Go client for [DataSportsAPI](https://datasportsapi.com), a real-time
 sports data API covering 26 sports. Every endpoint is a typed method that takes a
 `context.Context`, paged lists are range-over-func iterators, and the live stream
 is a loop over frames. Standard library only; Go 1.23 or newer.
+
+Runnable examples for every language: [datasportsapi/sports-api](https://github.com/datasportsapi/sports-api).
 
 ```bash
 go get github.com/datasportsapi/datasportsapi-go

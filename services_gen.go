@@ -45,9 +45,9 @@ type services struct {
 	Search *SearchService
 	// Standard odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 	Odds *OddsService
-	// Premium odds: A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. Live in-play markets are served now (/v2/premium-odds/sports lists the sports); pre-match markets, outrights and racing are being added. Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+	// Premium odds: A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. In play, the sports that /v2/premium-odds/sports lists are served live, covering each market type that has cleared our quality review (further types follow as they clear it). For the same sports, REST also serves the time before kick-off: an event first appears with its principal markets and gets its full list roughly 48 hours ahead (its `coverage` shows which), and pre-match prices are not streamed. Outright and racing endpoints respond too, though what they list is thin or empty until collection grows. If a 503 premium_unavailable arrives with Retry-After, premium odds are momentarily down at our end; wait that many seconds and try again. Premium ids (for sports, competitions, events, markets, selections, market types, outrights and races) are issued by us in their own numbering, unrelated to /v2/fixtures ids; an event's `fixtureId` is one of our fixtures, set from exact odds references, or for boxing and MMA from both fighters' names (see the 2026-12-21 changelog entry). Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
 	Premium *PremiumService
-	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 2 seconds behind play (4 at most). Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 	Tracking *TrackingService
 	// Season exports: This group turns one league season into downloadable files. The work happens in the background: the create call returns at once, the status call tells you when the build is done, and the finished export carries a download link for each file. The files hold the same data the season’s own endpoints return. An account may start 20 exports per UTC day, and every export is kept for 7 days. The group belongs to the Business and Enterprise plans and respects the plan’s history window: a season that had already ended when the window begins answers 403 history_not_in_plan. The window is 90 days on Business; Enterprise has no limit.
 	Exports *ExportsService
@@ -2754,7 +2754,7 @@ func (s *OddsService) List(ctx context.Context, params *OddsListParams) (*OddsLi
 	return out, nil
 }
 
-// PremiumService groups the Premium odds endpoints. A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. Live in-play markets are served now (/v2/premium-odds/sports lists the sports); pre-match markets, outrights and racing are being added. Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+// PremiumService groups the Premium odds endpoints. A second, deeper odds product beside the Standard odds: a much wider market list for every event (player, period and alternative-line markets among them), a record of each price move, and live prices pushed while a match is on. Ids are our own, and an event carries `fixtureId` when one of our fixtures' odds references name it. It is included on Business and Enterprise during the introductory period; any other key, and every widget key, MCP key and the AI chat, receives 403 entitlement_required. In play, the sports that /v2/premium-odds/sports lists are served live, covering each market type that has cleared our quality review (further types follow as they clear it). For the same sports, REST also serves the time before kick-off: an event first appears with its principal markets and gets its full list roughly 48 hours ahead (its `coverage` shows which), and pre-match prices are not streamed. Outright and racing endpoints respond too, though what they list is thin or empty until collection grows. If a 503 premium_unavailable arrives with Retry-After, premium odds are momentarily down at our end; wait that many seconds and try again. Premium ids (for sports, competitions, events, markets, selections, market types, outrights and races) are issued by us in their own numbering, unrelated to /v2/fixtures ids; an event's `fixtureId` is one of our fixtures, set from exact odds references, or for boxing and MMA from both fighters' names (see the 2026-12-21 changelog entry). Live changes arrive on the premiumOdds:live, premiumOdds:live:{sport} and premiumOdds:event:{id} WebSocket channels. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
 type PremiumService struct{ c *Client }
 
 // Sports calls GET /v2/premium-odds/sports: Premium sports.
@@ -3043,7 +3043,7 @@ func (s *PremiumService) Antepost(ctx context.Context, params *PremiumAntepostPa
 	return out, nil
 }
 
-// TrackingService groups the Tracking endpoints. Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 1–2 seconds behind play. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+// TrackingService groups the Tracking endpoints. Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, and within seconds also goals, shots, cards, substitutions and set pieces), followed after the match by the events with positions and passes. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23, about 2 seconds behind play (4 at most). Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
 type TrackingService struct{ c *Client }
 
 // Get calls GET /v2/fixtures/{id}/tracking: Tracking summary.
@@ -3147,9 +3147,9 @@ func (s *TrackingService) EventsPages(ctx context.Context, id int64, params *Tra
 // Plans: enterprise.
 //
 // Docs: https://datasportsapi.com/docs/tracking/timeline/
-func (s *TrackingService) Timeline(ctx context.Context, id int64) (*TrackingTimelineResponse, error) {
+func (s *TrackingService) Timeline(ctx context.Context, id int64, params *TrackingTimelineParams) (*TrackingTimelineResponse, error) {
 	out := new(TrackingTimelineResponse)
-	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/tracking/timeline", nil, nil, out); err != nil {
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/tracking/timeline", params.query(), nil, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -4864,9 +4864,9 @@ type PremiumCompetitionsParams struct {
 	Sport string
 	// region name in the source's spelling (England).
 	Region *string
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -4898,15 +4898,17 @@ type PremiumEventsParams struct {
 	Fixture *int64
 	// prematch, inplay or ended; without it, prematch and inplay. One of: prematch, inplay, ended.
 	Phase *string
-	// earliest start time (ISO 8601).
+	// earliest start time, inclusive (ISO 8601 with a UTC offset); without it, no lower bound.
 	From *string
-	// latest start time (ISO 8601).
+	// start time must be before this moment, exclusive (ISO 8601 with a UTC offset); without it, no upper bound.
 	To *string
-	// only events changed after this moment (ISO 8601).
+	// events whose `updatedAt` is later than this moment, exclusive (ISO 8601 with a UTC offset). Give the newest `updatedAt` you already hold. Changing an event's fixture link (`fixtureId`, `sidesSwapped`) counts as an update. An event that ends drops out of the default list, so watch `phase=ended` (or /v2/premium-odds/results) for endings.
 	UpdatedSince *string
-	// `meta.nextCursor` of the previous page.
+	// name search (since 2026-12-21), 2 to 100 characters once whitespace is squeezed: matches events whose home side, away side, event name or competition name includes the text, regardless of case and accents (arsenal also finds Arsenal v Chelsea, atletico finds Atlético Madrid). It combines with any other filter, shares the same cursor, and reaches premium-only events with no `fixtureId` as well.
+	Q *string
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -4935,6 +4937,9 @@ func (p *PremiumEventsParams) query() url.Values {
 	}
 	if p.UpdatedSince != nil {
 		q.Set("updatedSince", *p.UpdatedSince)
+	}
+	if p.Q != nil {
+		q.Set("q", *p.Q)
 	}
 	if p.Cursor != nil {
 		q.Set("cursor", *p.Cursor)
@@ -4997,9 +5002,9 @@ type PremiumEventHistoryParams struct {
 	Selection *int64
 	// only changes after this moment (ISO 8601).
 	Since *string
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 1000. Default: 200.
+	// rows per page, 1 to 1000 (default 200). Default: 200.
 	Limit *int64
 }
 
@@ -5047,9 +5052,9 @@ type PremiumResultsParams struct {
 	Sport *string
 	// UTC day, YYYY-MM-DD. Required.
 	Date string
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -5077,9 +5082,9 @@ type PremiumOutrightsParams struct {
 	Sport *string
 	// premium odds competition id.
 	Competition *int64
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -5130,7 +5135,7 @@ func (p *PremiumRacingMeetingsParams) query() url.Values {
 type PremiumNextRacesParams struct {
 	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting.
 	Sport *string
-	// number of races, 1 to 50. Default: 10.
+	// number of races, 1 to 50 (default 10). Default: 10.
 	Limit *int64
 }
 
@@ -5154,9 +5159,9 @@ type PremiumRaceResultsParams struct {
 	Sport string
 	// UTC day, YYYY-MM-DD. Required.
 	Date string
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -5180,9 +5185,9 @@ func (p *PremiumRaceResultsParams) query() url.Values {
 type PremiumAntepostParams struct {
 	// horse-racing, greyhound-racing or trotting. One of: horse-racing, greyhound-racing, trotting. Required.
 	Sport string
-	// `meta.nextCursor` of the previous page.
+	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
-	// rows per page, 1 to 200. Default: 50.
+	// rows per page, 1 to 200 (default 50). Default: 50.
 	Limit *int64
 }
 
@@ -5290,6 +5295,23 @@ func (p *TrackingEventsParams) query() url.Values {
 	}
 	if p.Page != nil {
 		q.Set("page", strconv.FormatInt(*p.Page, 10))
+	}
+	return q
+}
+
+// TrackingTimelineParams holds the query parameters of Timeline (GET /v2/fixtures/{id}/tracking/timeline). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type TrackingTimelineParams struct {
+	// only these event types, comma separated, up to 20 (matchSituation,possession or goal,card). Left out, you get every type except football's matchSituation and possession, which are returned only when listed here (since 2026-12-20).
+	Types *string
+}
+
+func (p *TrackingTimelineParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	if p.Types != nil {
+		q.Set("types", *p.Types)
 	}
 	return q
 }

@@ -1835,7 +1835,7 @@ func _() {
 	ctx := context.Background()
 	client := datasportsapi.NewClient()
 	var id int64
-	res, err := client.Tracking.Timeline(ctx, id)
+	res, err := client.Tracking.Timeline(ctx, id, &datasportsapi.TrackingTimelineParams{})
 	_, _ = res, err
 }
 

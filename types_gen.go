@@ -243,7 +243,7 @@ type Status struct {
 type ScoreSide struct {
 	// The headline score you would see on a scoreboard: goals, points, sets won (tennis / volleyball) or runs (cricket, baseball), counting extra time / overtime. Cricket super overs are left out too (since 2026-12-02): `current` holds the regulation total, so a tie later settled in a super over reads 133 v 133, and the super-over runs sit in `innings` under an entry with `superOver` true. Shoot-out goals are excluded and reported in `penalties` instead — except in ice hockey and, since 2026-11-23, floorball, where the shoot-out winner is given one extra goal (3-3 after overtime becomes 3-4). Once a match is under way neither side is null: a side still waiting for its first score reads 0 (since 2026-11-24; earlier, lists and frames could show null). Before the start, for fights (MMA keeps no score) and for fixtures whose coverage was canceled, it is null.
 	Current *float64 `json:"current"`
-	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total; and a football or futsal side with only an extra-time total is given `overtime` instead of `extra1` / `extra2`). When the source’s breakdown is complete the values sum to `current`, and where the source corrects a period a value can be negative so the sum still holds (period1 2 and period2 -1 for a `current` of 1); it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map). What a key holds depends on how closely the source covers the match, not on the title, and Fixture.matchFormat.periodScores tells which: gamesWon stores 1 for each game a side won and 0 for the rest (games not played count as 0, through period5 in a best of 3); inGame stores the game's own score — the rounds the side took on that Counter-Strike map (13 / 6; when a map runs into overtime the source’s number may fall below the real round count, e.g. 13 against 15 on a map /games gives as 13–16), or its kills in a Dota 2 or League of Legends game, so those do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
+	// The score split by period and keyed by PeriodKey — goals per half, quarter or period; games per set in tennis; points per set in volleyball and table tennis; runs per inning in baseball. Extra periods are included too: football and futsal use `extra1` / `extra2`; American football, basketball, handball, ice hockey, water polo and others use `overtime`; baseball extra innings run from `period10` upwards (`overtime` only if the source reports extra-innings runs as one total; and a football or futsal side with only an extra-time total is given `overtime` instead of `extra1` / `extra2`). When the source’s breakdown is complete the values sum to `current`, and where the source corrects a period a value can be negative so the sum still holds (period1 2 and period2 -1 for a `current` of 1); it is occasionally incomplete (some baseball leagues omit innings, a few futsal matches lack a half), and ice hockey or floorball decided by a shoot-out is intentionally one goal short (see `current`). A darts match without sets holds the same number in `period1` as in `current`; once such a match is over the source may withdraw it, and the map is then empty. Rugby: the source provides the half scores only at full time; during play period1 is set at half-time (the score at that moment), and once the second half is under way period2 is current minus period1; if we first pick up a fixture after the break, both stay empty until the final whistle (the score at half-time remains readable on the period entry in /v2/fixtures/{id}/events). Esports uses one key per game (map). What a key holds depends on how closely the source covers the match, not on the title, and Fixture.matchFormat.periodScores tells which: gamesWon stores 1 for each game a side won and 0 for the rest (games not played count as 0, through period5 in a best of 3); inGame stores the game's own score — the rounds the side took on that Counter-Strike map (13 / 6; when a map runs into overtime the source’s number may fall below the real round count, e.g. 13 against 15 on a map /games gives as 13–16), or its kills in a Dota 2 or League of Legends game, so those do not sum to `current`, which counts games won. Each game’s winner and score are on /fixtures/{id}/games. Empty when the source gives no breakdown.
 	Periods map[string]float64 `json:"periods"`
 	// Tennis: points won in each set’s tie-break, using the same keys as `periods` (e.g. { "period2": 7 }).
 	TieBreaks map[string]float64 `json:"tieBreaks"`
@@ -1129,7 +1129,7 @@ type LineupPlayer struct {
 	BaseballRoles []BaseballRole `json:"baseballRoles"`
 	// Baseball: the order players came into the game, as numbered in the source’s box score. Starters carry the lowest numbers and each substitute follows the moment he entered. Null in other sports. Available since 2026-11-23.
 	EntrySequence *int64 `json:"entrySequence"`
-	// The player’s match statistics, using sport-specific camelCase keys from the same vocabulary as team statistics: whenever a key measures the same thing as a team StatItem, it shares that key (football minutesPlayed, passes, accuratePasses, shotsOnGoal, expectedGoals …; basketball points, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed …; ice hockey goals, shotsOnGoal, penalties, plusMinus, savePercentage …). On NBA games played after 2026-11-22 21:00 UTC, a live box score adds `pointsFastBreak`, `pointsInPaint`, `pointsFromTurnovers` and `foulsDrawn` for the players it lists; other leagues lack them. In football matches the live tracker follows (MLS and the Champions League among them), from 2026-11-23 on: `injuries` and `cornerKicks` (corners he took), plus a goalkeeper’s `shotsFaced` (the opposition’s attempts during his time in goal) and `cleanSheet` (1 or 0, judged on the minutes he played; it reads 0 until the match is over), from a live box score supplied by a different provider, for the players it lists. The football penalty keys (penaltyWon, penaltyConceded, penaltyMiss, penaltyFaced, penaltySave) are listed in the data dictionary. Every …Percentage key is a share from 0 to 100 — ice-hockey save percentages too (94.1 rather than 0.941). Values are in seconds where the key name says so. Null if the player has no statistics.
+	// The player’s match statistics, using sport-specific camelCase keys from the same vocabulary as team statistics: whenever a key measures the same thing as a team StatItem, it shares that key (football minutesPlayed, passes, accuratePasses, shotsOnGoal, expectedGoals …; basketball points, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed …; ice hockey goals, shotsOnGoal, penalties, plusMinus, savePercentage …). On NBA games played after 2026-11-22 21:00 UTC, a live box score adds `pointsFastBreak`, `pointsInPaint`, `pointsFromTurnovers` and `foulsDrawn` for the players it lists; other leagues lack them. In football matches the live tracker follows (MLS and the Champions League among them), from 2026-11-23 on: `injuries` and `cornerKicks` (corners he took), plus a goalkeeper’s `shotsFaced` (the opposition’s attempts during his time in goal) and `cleanSheet` (1 or 0, judged on the minutes he played; it reads 0 until the match is over), from a live box score supplied by a different provider, for the players it lists. The football penalty keys (penaltyWon, penaltyConceded, penaltyMiss, penaltyFaced, penaltySave) are listed in the data dictionary. Every …Percentage key is a share from 0 to 100 — ice-hockey save percentages too (94.1 rather than 0.941). Baseball is the exception for on-base, slugging and fielding percentages (the opponents’ on-base and slugging and every …ToDate form included): they keep the batting form, 0.323, as the data dictionary notes at each key. Values are in seconds where the key name says so. Null if the player has no statistics.
 	Statistics map[string]float64 `json:"statistics"`
 }
 
@@ -2695,7 +2695,7 @@ type SearchResult struct {
 	Race *SearchRace `json:"race"`
 	// Where the hit belongs, for team, player, manager, referee and agency hits: for a national team the nation itself, for a player his nationality (since 2026-11-23). League and series hits whose category is a country carry that country too (since 2026-11-25). Null for the remaining types, for categories that are regions, tours or games, and when nothing is given.
 	Country *Country `json:"country"`
-	// League and series hits: what the competition is filed under, in LeagueRef.category terms, be it a nation ("Kazakhstan"), a wider area ("International"), a tour or a video game title. Other hit types give null. Available since 2026-11-25.
+	// League and series hits: what the competition is filed under, in LeagueRef.category terms, be it a nation ("Kazakhstan"), a wider area ("International"), a tour or a video game title. Race hits carry one too since 2026-12-22, namely the championship ("MotoGP", "Moto2"), so races sharing a name and a weekend can be told apart. Other hit types give null. Available since 2026-11-25.
 	Category *string `json:"category"`
 	// Team hits: true for a national team, false for a club. Null for every other type. Available since 2026-11-23.
 	National *bool `json:"national"`
@@ -2709,7 +2709,7 @@ type SearchResult struct {
 	Deceased *bool `json:"deceased"`
 }
 
-// The match summary carried by a `fixture` search result (since 2026-11-04). For status, score and everything else, call /v2/fixtures/{id}.
+// The match summary carried by a `fixture` search result (since 2026-11-04). For a running score, the periods and everything else, call /v2/fixtures/{id}.
 type SearchFixture struct {
 	// The home side; null until it has been determined.
 	Home *TeamRef `json:"home"`
@@ -2725,6 +2725,10 @@ type SearchFixture struct {
 	StartTime *string `json:"startTime"`
 	// Broad match state when the search ran (no more detailed state is available here); null if our data source gives none.
 	Status *StatusType `json:"status"`
+	// What the home side finished on, in the source’s figures. Stays null before the end (use /v2/fixtures/{id} while play is on) and when the source has no score. Available since 2026-12-22.
+	HomeScore *float64 `json:"homeScore"`
+	// The same for the away side. Available since 2026-12-22.
+	AwayScore *float64 `json:"awayScore"`
 }
 
 // One leaderboard for a season.
@@ -2739,7 +2743,7 @@ type TopPlayersCategory struct {
 // A single player on a leaderboard.
 type TopPlayerEntry struct {
 	Player *PlayerRef `json:"player"`
-	// The player’s team. Baseball leaderboards fill it from our team record (since 2026-11-23). For a player the source lists with several teams in a season (a trade, or a move after it), a league leaderboard shows the team he finished that season with, as his own season statistics name it, and a team leaderboard shows that team (since 2026-12-11; boards stored earlier keep null until they refresh, within a day).
+	// The player’s team in that league season; the figures always span the full season, even when he switched clubs during it. Baseball leaderboards fill it from our team record (since 2026-11-23). For a player the source lists with several teams in a season (a trade, or a move after it), a league leaderboard shows the team he finished that season with, as his own season statistics name it, and a team leaderboard shows that team (since 2026-12-11; boards stored earlier keep null until they refresh, within a day).
 	Team *TeamRef `json:"team"`
 	// This player’s figure for the ranked statistic, i.e. `statistics[statistic]`.
 	Value *float64 `json:"value"`
@@ -2747,7 +2751,7 @@ type TopPlayerEntry struct {
 	Appearances *int64 `json:"appearances"`
 	// `true` if the player has played enough minutes or games to qualify for the ranking.
 	PlayedEnough *bool `json:"playedEnough"`
-	// All numeric statistics supplied with the ranked entry, under v2 keys that match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)).
+	// All numeric statistics supplied with the ranked entry, under v2 keys that match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100 but for on-base and slugging in baseball, which keep the batting form (0.323), `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)).
 	Statistics map[string]float64 `json:"statistics"`
 }
 
@@ -2849,13 +2853,13 @@ type TopTeamEntry struct {
 	Value *float64 `json:"value"`
 	// Number of matches played.
 	Matches *int64 `json:"matches"`
-	// All numeric statistics supplied with the ranked entry, under v2 keys that match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)).
+	// All numeric statistics supplied with the ranked entry, under v2 keys that match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100 but for on-base and slugging in baseball, which keep the batting form (0.323), `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)).
 	Statistics map[string]float64 `json:"statistics"`
 }
 
 // Statistics for one team in a given league, season and type.
 type TeamSeasonStatistics struct {
-	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: goalsScored, goalsConceded, matches, averageRating, totalShots, averageBallPossession, cleanSheets, …. Ratings are rounded to two decimal places.
+	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100 but for on-base and slugging in baseball, which keep the batting form (0.323), `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: goalsScored, goalsConceded, matches, averageRating, totalShots, averageBallPossession, cleanSheets, …. Ratings are rounded to two decimal places.
 	Statistics map[string]float64 `json:"statistics"`
 }
 
@@ -2900,8 +2904,9 @@ type PlayerLeagueSeasonsSeasons struct {
 
 // Statistics for one player in a given league, season and type. If the source has nothing for that league and season, the figures are put together from the player’s lineup statistics over its finished fixtures (meta.source "lineups", since 2026-12-15), using the keys of the lineup statistics (LineupPlayer.statistics) plus appearances and averageRating, and ratingBreakdown is null. meta.teamFixtures, meta.teamFixturesWithLineups and meta.partial show how much of the team’s finished fixtures the totals cover.
 type PlayerStatistics struct {
+	// The side he played for in that league season. The figures add up everything he did in it, whichever clubs he did it for. After a move during the season, baseball gives null here (since 2026-12-22; /v2/players/{id}/career has a row for each club, and in the rare case that the season total is unreadable you get a single club, named here, with its figures alone), while other sports name one of his clubs.
 	Team *TeamRef `json:"team"`
-	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: appearances, minutesPlayed, goals, averageRating, expectedGoals, … — season statistic keys in this reference explain every football, rugby, cricket and volleyball key, the ranked ice hockey ones and American football’s returns and longest touchdowns; a key missing there passes through under the source’s own name). Cricket: a bowler’s best innings figures are the two counts `bowlingBestWickets` and `bowlingBestRuns` (since 2026-12-11. Ratings are rounded to two decimal places.
+	// Totals and averages for the season under v2 keys, which match the per-match key for the same measure (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100 but for on-base and slugging in baseball, which keep the batting form (0.323), `<key>Against` holds the opponents’ figure, and units are spelled out in the key (`…Seconds`, `…Kmh`)). Football examples: appearances, minutesPlayed, goals, averageRating, expectedGoals, … — season statistic keys in this reference explain every football, rugby, cricket and volleyball key, the ranked ice hockey ones, the percentages of baseball and American football’s returns and longest touchdowns; a key missing there passes through under the source’s own name). Cricket: a bowler’s best innings figures are the two counts `bowlingBestWickets` and `bowlingBestRuns` (since 2026-12-11). Ratings are rounded to two decimal places.
 	Statistics map[string]float64 `json:"statistics"`
 	// Football: how the season rating breaks down across parts of the game; null if the source gives no breakdown (other sports, or seasons that have no ratings). Since 2026-11-11.
 	RatingBreakdown *RatingBreakdown `json:"ratingBreakdown"`
@@ -3100,7 +3105,7 @@ type PlayerMatch struct {
 	OnBench bool `json:"onBench"`
 	// Player’s match rating (for example 7.4), rounded to two decimal places; null if there is none — the player did not take part, was not rated, or the match has not been played yet.
 	Rating *float64 `json:"rating"`
-	// Statistics for this match as supplied with the player’s fixture list, using the same keys as lineup statistics (football: minutesPlayed; basketball: points, rebounds, assists, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed, plusMinus …; ice hockey: goals, assists, shotsOnGoal, secondsPlayed …). All …Percentage values are on a 0–100 scale. An empty object when nothing is available.
+	// Statistics for this match as supplied with the player’s fixture list, using the same keys as lineup statistics (football: minutesPlayed; basketball: points, rebounds, assists, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed, plusMinus …; ice hockey: goals, assists, shotsOnGoal, secondsPlayed …). All …Percentage values are on a 0–100 scale, save for baseball’s fielding, on-base and slugging percentages (including the opponents’ and the …ToDate forms), which read like a batting average: 0.323. An empty object when nothing is available.
 	Statistics map[string]float64 `json:"statistics"`
 	// Per-player tallies built from the match incidents, e.g. goals (penalties included), penaltyGoals (spot-kicks among those goals), assists, yellowCards, redCards …; an empty object if nothing applies.
 	Incidents map[string]float64 `json:"incidents"`
@@ -3952,6 +3957,8 @@ type AgencyPlayer struct {
 	Team *TeamRef `json:"team"`
 	// What the source values him at; null if it gives no figure.
 	MarketValue *Money `json:"marketValue"`
+	// The latest move of that value: a positive amount when it went up, a negative one when it dropped. null if it has not moved, if the source is silent about it, or while the list we hold dates from before 2026-12-22, the day the field arrived.
+	MarketValueChange *MoneyChange `json:"marketValueChange"`
 }
 
 // One of the players the source features for an agency, with his figures this season. Available since 2026-11-23.
@@ -4490,17 +4497,17 @@ type CareerRecord struct {
 	Losses int64 `json:"losses"`
 }
 
-// One row of a player’s career table: their statistics for a single competition, season and type.
+// One row of a player’s career table: their statistics for a single competition, season and type. Playing for two clubs in a season gives a row for each, and baseball lists a season total on top (the row whose team is null).
 type PlayerCareerSeason struct {
 	// Competition the row covers.
 	League LeagueRef `json:"league"`
 	// Season of this row. Its id goes into the `season` parameter of /v2/players/{id}/statistics, together with this league.
 	Season Season `json:"season"`
-	// Club they represented in this competition, or a national side in international competitions.
+	// Club they represented in this competition, or a national side in international competitions. A null marks a season total: in baseball every competition, season and type has one, next to the rows of the individual clubs and even when there was only one club, so leave it out when you sum the club rows.
 	Team *TeamRef `json:"team"`
 	// Which matches are included: overall, or regularSeason / playoffs in leagues that separate them.
 	Type SeasonStatsType `json:"type"`
-	// Totals and averages for the season, keyed exactly as in /v2/players/{id}/statistics (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100, and units are spelled out in the key). Ratings are rounded to two decimal places. Football rows carry no `shotsBlocked`, because the career source has no figure for a player's own blocked shots: read it per season from /v2/players/{id}/statistics. `blocks` counts the shots he stopped as a defender. Since 2026-12-17 (before that, `shotsBlocked` repeated `blocks` by mistake).
+	// Totals and averages for the season, keyed exactly as in /v2/players/{id}/statistics (naming conventions for season figures: `…PerMatch` is the total divided by matches, `…Per90` is per 90 minutes, `average…` is a season mean, `…Percentage` runs 0–100 but for on-base and slugging in baseball, which keep the batting form (0.323), and units are spelled out in the key). Ratings are rounded to two decimal places. Football rows carry no `shotsBlocked`, because the career source has no figure for a player's own blocked shots: read it per season from /v2/players/{id}/statistics. `blocks` counts the shots he stopped as a defender. Since 2026-12-17 (before that, `shotsBlocked` repeated `blocks` by mistake).
 	Statistics map[string]float64 `json:"statistics"`
 	// How his team fared (wins, draws, losses) in the games he appeared in for this row. Available since 2026-12-02. null when the source has no such tally for the row, which for now means every sport but football.
 	Record *CareerRecord `json:"record"`
@@ -6243,17 +6250,19 @@ type PremiumEvent struct {
 	MarketCount int64 `json:"marketCount"`
 	// Before the start only (since 2026-12-21): the breadth of the market list we hold for this event, `main` for the principal lines alone and `full` for the entire list. null in play, when the event is over, or while we cannot tell. It concerns which markets exist, not whether their prices are current.
 	Coverage *PremiumCoverage `json:"coverage"`
-	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does. It can change from null to an id, which an `eventState` frame reports. A boxing or MMA event matched by fighter names can lose the match again (`eventUnlinked`, then null) or be moved to another fixture.
+	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does. It can change from null to an id, which an `eventState` frame reports. The link is not final in any sport: it can be taken away (`eventUnlinked`, then null) or pointed at a different fixture. That happens when the sides or the start turn out not to fit, when the event gives way to the one its match is run under (`replacedBy`), or when the fighters’ names behind a boxing or MMA link stop agreeing.
 	FixtureID *int64 `json:"fixtureId"`
 	// True when the event's home side corresponds to the away side of our fixture, and its away side to our home side (boxing and MMA events matched to a fixture through the fighters' names, since 2026-12-21). Mirror its `home`, `away`, scores and side-named selections to show them in the fixture's orientation. Absent or false otherwise, and the event's own sides, scores and selections are never rearranged.
 	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
 	// Ids of other events that were folded into this one. No event carries any today.
 	MergedIDs []int64 `json:"mergedIds,omitempty"`
+	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise (since 2026-12-22). The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
+	ReplacedBy *int64 `json:"replacedBy,omitempty"`
 	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
 	Refs *PremiumEventRefs `json:"refs,omitempty"`
 	// Time of the last change we saw at the source, ISO 8601 in UTC.
 	UpdatedAt string `json:"updatedAt"`
-	// In play (since 2026-12-19): true while the source delivers nothing fresh for this event. Before the start (since 2026-12-20): true while its prices are overdue for the refresh the source plans, so they might not be current. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
+	// In play (since 2026-12-19): true while the source delivers nothing fresh for this event. Before the start (since 2026-12-20): true while its prices are overdue for the refresh the source plans, so they might not be current; since 2026-12-22 also after an hour in which the source lists no markets for it, and from its start time on unless the prices were refreshed since. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
 	Stale *bool `json:"stale,omitempty"`
 	// While `stale`: in play, the moment the silence began (our last received change for the event, or, if none came since, when we started watching it); before the start, since when its prices have been overdue. null when not stale.
 	StaleSince *string `json:"staleSince,omitempty"`
@@ -6288,17 +6297,19 @@ type PremiumLiveEvent struct {
 	MarketCount int64 `json:"marketCount"`
 	// Before the start only (since 2026-12-21): the breadth of the market list we hold for this event, `main` for the principal lines alone and `full` for the entire list. null in play, when the event is over, or while we cannot tell. It concerns which markets exist, not whether their prices are current.
 	Coverage *PremiumCoverage `json:"coverage"`
-	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does. It can change from null to an id, which an `eventState` frame reports. A boxing or MMA event matched by fighter names can lose the match again (`eventUnlinked`, then null) or be moved to another fixture.
+	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does. It can change from null to an id, which an `eventState` frame reports. The link is not final in any sport: it can be taken away (`eventUnlinked`, then null) or pointed at a different fixture. That happens when the sides or the start turn out not to fit, when the event gives way to the one its match is run under (`replacedBy`), or when the fighters’ names behind a boxing or MMA link stop agreeing.
 	FixtureID *int64 `json:"fixtureId"`
 	// True when the event's home side corresponds to the away side of our fixture, and its away side to our home side (boxing and MMA events matched to a fixture through the fighters' names, since 2026-12-21). Mirror its `home`, `away`, scores and side-named selections to show them in the fixture's orientation. Absent or false otherwise, and the event's own sides, scores and selections are never rearranged.
 	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
 	// Ids of other events that were folded into this one. No event carries any today.
 	MergedIDs []int64 `json:"mergedIds,omitempty"`
+	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise (since 2026-12-22). The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
+	ReplacedBy *int64 `json:"replacedBy,omitempty"`
 	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
 	Refs *PremiumLiveEventRefs `json:"refs,omitempty"`
 	// Time of the last change we saw at the source, ISO 8601 in UTC.
 	UpdatedAt string `json:"updatedAt"`
-	// In play (since 2026-12-19): true while the source delivers nothing fresh for this event. Before the start (since 2026-12-20): true while its prices are overdue for the refresh the source plans, so they might not be current. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
+	// In play (since 2026-12-19): true while the source delivers nothing fresh for this event. Before the start (since 2026-12-20): true while its prices are overdue for the refresh the source plans, so they might not be current; since 2026-12-22 also after an hour in which the source lists no markets for it, and from its start time on unless the prices were refreshed since. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
 	Stale *bool `json:"stale,omitempty"`
 	// While `stale`: in play, the moment the silence began (our last received change for the event, or, if none came since, when we started watching it); before the start, since when its prices have been overdue. null when not stale.
 	StaleSince *string `json:"staleSince,omitempty"`
@@ -6353,7 +6364,7 @@ type PremiumMarket struct {
 	Refs *PremiumMarketRefs `json:"refs,omitempty"`
 	// Time of the last change we saw at the source, ISO 8601 in UTC.
 	UpdatedAt string `json:"updatedAt"`
-	// Only for an event's pre-match markets (since 2026-12-20; present on REST and in channel snapshots, absent from `market` frames): true when its prices are late for the refresh the source plans, so they may be out of date (we suspend nothing). False while the market's own refresh timetable is still unknown, in which case the event's `stale` stands for it. Left out for in-play, outright and race markets.
+	// Only for an event's pre-match markets (since 2026-12-20; present on REST and in channel snapshots, absent from `market` frames): true when its prices are late for the refresh the source plans, so they may be out of date (we suspend nothing), when the source has listed no markets for the event for an hour, or when the start has passed and no refresh confirmed the prices since (both since 2026-12-22). False while the market's own refresh timetable is still unknown, in which case the event's `stale` stands for it. Left out for in-play, outright and race markets.
 	Stale *bool `json:"stale,omitempty"`
 }
 
@@ -6370,7 +6381,7 @@ type PremiumSelection struct {
 	Order int64 `json:"order"`
 	// Which column of the market it sits in, when the market has columns ("Over", "1").
 	Column *string `json:"column"`
-	// Handicap or total as written at the source ("+5.5", "-1.0,-1.5").
+	// Handicap or total as written at the source ("+5.5", "-1.0,-1.5"). On an Over or Under before the match it is the total as one plain number ("2.5", or "3.75" for a selection named “3.5, 4.0”), as in play; null there until 2026-12-22.
 	Line *string `json:"line"`
 	// The line as a single number; null when the line is split.
 	LineValue *float64 `json:"lineValue"`
@@ -6409,7 +6420,7 @@ type PremiumPrice struct {
 
 // The score as the premium odds source prints it.
 type PremiumScore struct {
-	// Score text as printed ("2-1", "4-6,0-0").
+	// Score text as printed ("2-1", "4-6,0-0"). It follows the way the event is named, so for an “Away @ Home” name the first number belongs to the away side.
 	Text *string `json:"text"`
 	// Home score as a number, when the score is numeric.
 	Home *int64 `json:"home"`
@@ -6602,11 +6613,11 @@ type PremiumMeeting struct {
 	Name  string          `json:"name"`
 	// Region or country in the source's spelling; null if it has none.
 	Region *string `json:"region"`
-	// The meeting's local date, the way the source files it.
+	// UTC day on which the meeting's first race goes off. The source does not date meetings so far, so we make one from the races at a course that lie close together in time.
 	Date string `json:"date"`
-	// Ground condition as printed ("Good").
+	// Ground condition as printed ("Good"). Not supplied by the source so far, hence null for now.
 	Going *string `json:"going"`
-	// Track surface as printed ("Turf", "All Weather").
+	// Track surface as printed ("Turf", "All Weather"). Not supplied by the source so far, hence null for now.
 	Surface *string `json:"surface"`
 	// The meeting's races, in running order.
 	Races []PremiumRaceRef `json:"races"`
@@ -6667,7 +6678,7 @@ type PremiumRace struct {
 	RaceClass *string `json:"raceClass"`
 	// One of scheduled, off (under way), finished or abandoned.
 	Status PremiumRaceStatus `json:"status"`
-	// Each-way terms; null when the market has none.
+	// Each-way terms as printed; null when the race is win only, or when the fraction is missing.
 	EachWay *PremiumEachWay `json:"eachWay"`
 	// The source's written preview, if it supplies one.
 	Preview *string `json:"preview"`
@@ -6725,13 +6736,13 @@ type PremiumRunner struct {
 	Weight *string `json:"weight"`
 	// Recent form as printed ("x4713").
 	Form *string `json:"form"`
-	// Runs and placings over the career.
+	// Runs and placings over the career. The source does not supply them so far, hence null for now.
 	Record *PremiumRunnerRecord `json:"record"`
-	// Runs and placings at this course over this distance.
+	// Runs and placings at this course over this distance. The source does not supply them so far, hence null for now.
 	CourseDistanceRecord *PremiumRunnerCourseDistanceRecord `json:"courseDistanceRecord"`
 	// Description as printed ("Bay - Gelding").
 	Description *string `json:"description"`
-	// Silks image, served from our CDN.
+	// Silks image, served from our CDN. We hold no copies yet, hence null for now.
 	SilkURL *string `json:"silkUrl"`
 	// Runner, non-runner or withdrawn.
 	Status PremiumRunnerStatus `json:"status"`
@@ -7381,7 +7392,7 @@ type WsPremiumOddsSnapshot struct {
 	Data json.RawMessage `json:"data"`
 }
 
-// Sent on premiumOdds:event:{id}, and on premiumOdds:live and premiumOdds:live:{sport} for headline markets of an event in play. Prices, lines or states of some selections of a market moved. Write those fields onto the selections you hold; a selection whose line moved keeps its id.
+// Sent on premiumOdds:event:{id}, and on premiumOdds:live and premiumOdds:live:{sport} for headline markets of an event in play. Prices, lines or states of some selections of a market moved. Write those fields onto the selections you hold; a selection whose line moved keeps its id. If a line moves, the new line and the new price may come in two frames, about a second apart at most.
 type WsPremiumPrice struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7485,12 +7496,14 @@ type WsPremiumEventState struct {
 	Clock *PremiumClock `json:"clock,omitempty"`
 	// Planned start time.
 	StartsAt *string `json:"startsAt,omitempty"`
-	// The fixture of ours the event is tied to now; null if the tie was cut (a boxing or MMA name match that stopped holding). A cut or moved tie is announced earlier by `eventUnlinked`, naming the fixture left behind.
+	// The fixture of ours the event is tied to now; null if the tie was cut, which can occur in any sport (sides or start did not fit, the event gave way to the one its match is run under, or a boxing or MMA name match stopped holding). A cut or moved tie is announced earlier by `eventUnlinked`, naming the fixture left behind.
 	FixtureID *int64 `json:"fixtureId,omitempty"`
 	// Accompanies `fixtureId`. True when the event's home side is the away side of our fixture, and vice versa (boxing and MMA events tied to a fixture by fighter names, since 2026-12-21): flip its sides, scores and side-named selections to present them in our fixture's orientation. Absent or false in other cases; the event's own sides, scores and selections are never reordered.
 	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
 	// How much of the event's market list is held now (since 2026-12-21; see `coverage` on the event).
 	Coverage *PremiumCoverage `json:"coverage,omitempty"`
+	// Id of the event that carries this match from now on; it comes right behind the `eventRemoved` that names the same id (since 2026-12-22; see `replacedBy` on the event). A null undoes it: the event stands by itself once more and `market` frames bring its markets back.
+	ReplacedBy *int64 `json:"replacedBy,omitempty"`
 }
 
 // Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event entered play. Its `headline` is empty in this frame; headline markets arrive afterwards as `market` frames. On the live channels add the event to your list. On premiumOdds:event:{id}, adopt its fields as the event's state and keep the markets you hold.
@@ -7505,7 +7518,7 @@ type WsPremiumEventAdded struct {
 	Event PremiumLiveEvent `json:"event"`
 }
 
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event left play, either by ending or because the source no longer lists it. On the live channels take it off your list; premiumOdds:event:{id} stays open, and an `eventState` carrying the new `phase` normally comes next.
+// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event left play, either by ending or because the source no longer lists it. On the live channels take it off your list; premiumOdds:event:{id} stays open, and an `eventState` carrying the new `phase` normally comes next. One form carries `replacedBy` (since 2026-12-22, any sport): the match of a pre-match event is listed twice, so shortly after the start this frame goes out a single time and the event’s markets are closed through `marketStatus`; carry on with `premiumOdds:event:{replacedBy}`. A live channel never had such an event, which leaves nothing to take off there.
 type WsPremiumEventRemoved struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7515,11 +7528,13 @@ type WsPremiumEventRemoved struct {
 	Ts int64 `json:"ts"`
 	// Id of the event.
 	EventID int64 `json:"eventId"`
-	// Either it ended or the source stopped listing it.
+	// Either it ended, or it is no longer listed: the source stopped listing it, or we withdrew it in favour of the event that runs the match (`replacedBy` is then set).
 	Reason WsPremiumEventRemovedReason `json:"reason"`
+	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise (since 2026-12-22). The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
+	ReplacedBy *int64 `json:"replacedBy,omitempty"`
 }
 
-// Either it ended or the source stopped listing it.
+// Either it ended, or it is no longer listed: the source stopped listing it, or we withdrew it in favour of the event that runs the match (`replacedBy` is then set).
 type WsPremiumEventRemovedReason string
 
 const (
@@ -7543,7 +7558,7 @@ type WsPremiumEventStale struct {
 	StaleSince *string `json:"staleSince"`
 }
 
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport} (since 2026-12-21). The event is no longer one of fixture `fixtureId`'s: a client that files premium odds under our fixtures should remove the event with its markets and prices from that fixture, since they never belonged to that bout. An `eventState` with the new `fixtureId` (null if none) follows immediately. The event stays what it was: channel, markets and the REST read of the event keep working.
+// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport} (since 2026-12-21). The event is no longer one of fixture `fixtureId`'s: a client that files premium odds under our fixtures should remove the event with its markets and prices from that fixture, since they never belonged to it. Any sport can send it. An `eventState` with the new `fixtureId` (null if none) follows immediately. The event stays what it was: channel, markets and the REST read of the event keep working.
 type WsPremiumEventUnlinked struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7555,11 +7570,11 @@ type WsPremiumEventUnlinked struct {
 	EventID int64 `json:"eventId"`
 	// The fixture of ours the event no longer belongs to.
 	FixtureID int64 `json:"fixtureId"`
-	// The name match for its boxing or MMA bout stopped holding (`unlinked`), or the event was re-tied to a different fixture (`moved`).
+	// `unlinked`: the tie no longer stands, because the sides or the start did not fit the fixture, because the event gave way to the one its match is run under (`replacedBy`), or because a boxing or MMA name match stopped holding. `moved`: a different fixture has the event now.
 	Reason WsPremiumEventUnlinkedReason `json:"reason"`
 }
 
-// The name match for its boxing or MMA bout stopped holding (`unlinked`), or the event was re-tied to a different fixture (`moved`).
+// `unlinked`: the tie no longer stands, because the sides or the start did not fit the fixture, because the event gave way to the one its match is run under (`replacedBy`), or because a boxing or MMA name match stopped holding. `moved`: a different fixture has the event now.
 type WsPremiumEventUnlinkedReason string
 
 const (
@@ -9251,7 +9266,7 @@ const (
 	PlayerCharacteristicOther PlayerCharacteristic = "other"
 )
 
-// The set of matches season statistics are based on. If you omit `type`, the endpoints fall back to the first type listed for the season (`overall`, otherwise `regularSeason`).
+// The set of matches season statistics are based on. If you omit `type`, the endpoints fall back to the first type listed for the season (`overall`, otherwise `regularSeason`, and `playoffs` if the season has neither).
 type SeasonStatsType string
 
 const (

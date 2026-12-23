@@ -465,7 +465,7 @@ var commands = []command{
 		{Name: "league", Type: "integer", Required: true, Enum: []string{}, Desc: "id of a league the team competes in (see /v2/teams/{id}/leagues)"},
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
 		{Name: "type", Type: "string", Required: false, Enum: []string{"overall", "home", "away", "regularSeason", "playoffs", "mainDraw", "top16", "qualification"}, Desc: "overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds)."},
-		{Name: "category", Type: "string", Required: false, Enum: []string{}, Desc: "restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories"},
+		{Name: "category", Type: "string", Required: false, Enum: []string{}, Desc: "restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories; if the season has no leaderbo"},
 		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "number of entries in each leaderboard, 1–50 (defaults to 10)"},
 		{Name: "page", Type: "integer", Required: false, Enum: []string{}, Desc: "which block of limit entries to return, 0–49; the default 0 shows the leaders"},
 	}},

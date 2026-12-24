@@ -389,6 +389,52 @@ func TestStreamSubscribeSnapshotDeltas(t *testing.T) {
 	_ = s.Close() // twice is fine
 }
 
+// A connection that breaks between a gap and the new state asks for the missed frames.
+func TestStreamReconnectAfterUnansweredGap(t *testing.T) {
+	fs := newFakeStream(t, false)
+	s, err := fs.client().Stream(bg, []string{"livescores"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.closeStream(s)
+	sc := fs.accept()
+	sc.send(welcome(true, 30000))
+	expectMsg(t, sc.recv(), `{"channel":"livescores","type":"subscribe"}`)
+	delta := func(seq, score int) map[string]any {
+		return map[string]any{"type": "delta", "channel": "livescores", "seq": seq, "ts": seq, "id": 1, "sport": "football", "changes": map[string]any{"homeScore": map[string]any{"current": score}}}
+	}
+	sc.send(map[string]any{"type": "snapshot", "channel": "livescores", "seq": 5, "ts": 1, "data": []any{fx(1, 0)}})
+	sc.send(delta(7, 2))
+	sc.send(delta(8, 3))
+	expectMsg(t, sc.recv(), `{"channel":"livescores","type":"resync"}`)
+	for range 4 {
+		nextFrame(t, s)
+	}
+	sc.closeWith(1012, "server restarting; reconnect")
+
+	sc2 := fs.accept()
+	sc2.send(welcome(true, 30000))
+	expectMsg(t, sc2.recv(), `{"channel":"livescores","lastSeq":5,"type":"subscribe"}`)
+	for seq := 6; seq <= 8; seq++ {
+		sc2.send(delta(seq, seq-5))
+	}
+	sc2.send(map[string]any{"type": "subscribed", "channel": "livescores", "seq": 8, "ts": 9, "replayed": 3})
+	replayed := 0
+	for {
+		f := nextFrame(t, s)
+		if f.Type == "subscribed" {
+			break
+		}
+		if f.Type == "delta" {
+			replayed++
+		}
+	}
+	live, _ := s.Fixtures("livescores")
+	if replayed != 3 || len(live) != 1 || *live[0].HomeScore.Current != 3 {
+		t.Errorf("after replay: %d frames, %+v", replayed, live)
+	}
+}
+
 func TestStreamReconnect1012WithReplay(t *testing.T) {
 	fs := newFakeStream(t, false)
 	s, err := fs.client().Stream(bg, []string{"livescores"}, nil)

@@ -4,10 +4,10 @@
 //
 //	dsa login                                   verify a key once and keep it in the OS keychain
 //	dsa livescores list --sport football -o table
-//	dsa fixtures lineups 201331
+//	dsa search query arsenal --fields id,type,name
 //	dsa leagues standings 195828 --season 200386 -o csv
-//	dsa teams fixtures 42 --type recent --all -o jsonl
-//	dsa watch fixture:201331 --state            (Business and up)
+//	dsa teams fixtures 3758 --type recent --all -o jsonl
+//	dsa watch livescores --state                (Business and up)
 //
 // The key comes from --api-key, else DATASPORTSAPI_API_KEY, else the one dsa
 // login saved. Docs: https://datasportsapi.com/sdks/cli/

@@ -22,7 +22,7 @@ frame changes it. Ctrl-C ends it.
 
 Channels: livescores, sport:<sport>, fixture:<id>, tracking:<id>, odds:<id>, …
   dsa watch livescores sport:tennis
-  dsa watch fixture:201331 --state`)
+  dsa watch livescores --state`)
 }
 
 // watch prints a stream's frames until Ctrl-C or a fatal error. The stream

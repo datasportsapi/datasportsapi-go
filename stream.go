@@ -56,6 +56,7 @@ type Stream struct {
 	replay      bool
 	subs        []string
 	seq         map[string]int64
+	resyncing   map[string]bool // a gap whose new state has not come yet
 	lists       map[string]*fixtureList
 	singles     map[string]map[string]any
 	err         error
@@ -106,14 +107,15 @@ func (c *Client) Stream(ctx context.Context, channels []string, opts *StreamOpti
 	}
 	sctx, cancel := context.WithCancel(ctx)
 	s := &Stream{
-		c:       c,
-		ctx:     sctx,
-		cancel:  cancel,
-		frames:  make(chan Frame, buf),
-		done:    make(chan struct{}),
-		seq:     map[string]int64{},
-		lists:   map[string]*fixtureList{},
-		singles: map[string]map[string]any{},
+		c:         c,
+		ctx:       sctx,
+		cancel:    cancel,
+		frames:    make(chan Frame, buf),
+		done:      make(chan struct{}),
+		seq:       map[string]int64{},
+		resyncing: map[string]bool{},
+		lists:     map[string]*fixtureList{},
+		singles:   map[string]map[string]any{},
 	}
 	for _, ch := range channels {
 		s.addSub(ch)
@@ -184,6 +186,7 @@ func (s *Stream) Unsubscribe(channel string) error {
 	}
 	s.subs = append(s.subs[:i], s.subs[i+1:]...)
 	delete(s.seq, channel)
+	delete(s.resyncing, channel)
 	delete(s.lists, channel)
 	delete(s.singles, channel)
 	if s.conn != nil && s.welcomed {
@@ -594,6 +597,7 @@ func (s *Stream) welcome(conn *wsConn, msg []byte) (time.Duration, bool) {
 	defer s.mu.Unlock()
 	s.welcomed = true
 	s.replay = w.Replay
+	clear(s.resyncing)
 	for _, ch := range s.subs {
 		m := map[string]any{"type": "subscribe", "channel": ch}
 		if last, ok := s.seq[ch]; ok && w.Replay {
@@ -624,19 +628,29 @@ func (s *Stream) apply(conn *wsConn, f Frame, msg []byte) {
 	if s.subIndex(ch) < 0 {
 		return
 	}
+	if e, ok := f.Value.(*WsError); ok && e.Code == "snapshot_failed" {
+		delete(s.resyncing, ch) // the next frame asks again
+	}
 	if f.Seq != nil {
 		switch f.Type {
 		case "snapshot", "subscribed":
 			s.seq[ch] = *f.Seq
+			delete(s.resyncing, ch)
 		default:
 			last, ok := s.seq[ch]
 			if ok && *f.Seq <= last {
 				return // already applied (a replay overlapping what we hold)
 			}
 			if ok && *f.Seq > last+1 {
-				_ = s.send(conn, map[string]any{"type": "resync", "channel": ch})
+				// One resync per gap; seq stays before the gap until the new state is here,
+				// so that a reconnect in between asks for the missed frames.
+				if !s.resyncing[ch] {
+					s.resyncing[ch] = true
+					_ = s.send(conn, map[string]any{"type": "resync", "channel": ch})
+				}
+			} else {
+				s.seq[ch] = *f.Seq
 			}
-			s.seq[ch] = *f.Seq
 		}
 	}
 	kind := channelKind(ch)

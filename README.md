@@ -40,7 +40,10 @@ if err != nil {
 	log.Fatal(err)
 }
 for _, f := range live.Data {
-	fmt.Println(f.Home.Name, *f.HomeScore.Current, "-", *f.AwayScore.Current, f.Away.Name)
+	// Pointers can be nil: a side still to be decided, a score before the start.
+	if f.Home != nil && f.Away != nil && f.HomeScore.Current != nil && f.AwayScore.Current != nil {
+		fmt.Println(f.Home.Name, *f.HomeScore.Current, "-", *f.AwayScore.Current, f.Away.Name)
+	}
 }
 
 table, err := client.Leagues.Standings(ctx, 195828, &datasportsapi.LeaguesStandingsParams{Season: 200386})
@@ -57,7 +60,7 @@ Branch on the status with `errors.Is` and on the API's error code with
 `errors.As`. Messages are written for people and may change; codes do not.
 
 ```go
-_, err := client.Fixtures.Momentum(ctx, 211521)
+_, err := client.Fixtures.Get(ctx, 999999999)
 switch {
 case errors.Is(err, datasportsapi.ErrForbidden): // 403: endpoint_not_in_plan, …
 case errors.Is(err, datasportsapi.ErrNotFound): // 404: not_found, no_data, not_supported
@@ -109,7 +112,7 @@ for the next page (or follows the cursor, where the endpoint has one) until the
 list ends; `MaxPages` stops it earlier, and so does `break`.
 
 ```go
-for page, err := range client.Teams.FixturesPages(ctx, 42, &datasportsapi.TeamsFixturesParams{Type: datasportsapi.Ptr("recent")}) {
+for page, err := range client.Teams.FixturesPages(ctx, 3758, &datasportsapi.TeamsFixturesParams{Type: datasportsapi.Ptr("recent")}) {
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -130,7 +133,7 @@ frames where your plan has it) happen inside. A server restart (close code 1012)
 is met with an immediate reconnect.
 
 ```go
-s, err := client.Stream(ctx, []string{"livescores", "fixture:201331"}, nil)
+s, err := client.Stream(ctx, []string{"livescores", "sport:tennis"}, nil)
 if err != nil {
 	log.Fatal(err)
 }
@@ -168,8 +171,8 @@ curl -fsSL https://raw.githubusercontent.com/datasportsapi/datasportsapi-go/main
 dsa login                                        # checks the key once, keeps it in the OS keychain
 dsa livescores list --sport football -o table
 dsa leagues standings 195828 --season 200386 -o csv
-dsa teams fixtures 42 --type recent --all -o jsonl
-dsa watch fixture:201331 --state                 # Business plan and up
+dsa teams fixtures 3758 --type recent --all -o jsonl
+dsa watch livescores --state                     # Business plan and up
 ```
 
 Commands follow the URL: `dsa <group> <action>`, the path's values as arguments and

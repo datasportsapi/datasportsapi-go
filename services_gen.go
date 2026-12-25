@@ -13,17 +13,19 @@ import (
 type services struct {
 	// Sports
 	Sports *SportsService
+	// Key
+	Key *KeyService
 	// Live scores: Fixtures that are in play right now. If you are building a live feature, the WebSocket is the better fit: it delivers the same objects and then pushes deltas. How each sport's score and clock arrive on the board, and what every plan allows, are laid out on the [live scores API](https://datasportsapi.com/live-scores-api/) page.
 	Livescores *LivescoresService
 	// Fixtures: Look up fixtures by date, or fetch one match together with its detail sub-resources.
 	Fixtures *FixturesService
-	// Teams: A team is whoever takes part: a club, a national side, a tennis player, a fighter, a driver or a constructor. Profiles, fixtures, squads, transfers, season numbers, trophies and rankings live here.
+	// Teams: Team is the word for every competitor, so next to clubs and national teams you find tennis players, fighters, drivers and doubles pairs here. You meet the ids in fixtures and standings, or look them up on /v2/search.
 	Teams *TeamsService
-	// Players: The people in a squad: profile, transfer history, the seasons they have numbers for, career tables, match ratings and heatmaps.
+	// Players: The people in team sports, with ids from squads, lineups, leaderboards and /v2/search. Anyone who competes alone, like a tennis player, fighter or driver, belongs to [Teams](https://datasportsapi.com/docs/teams/).
 	Players *PlayersService
 	// Transfers
 	Transfers *TransfersService
-	// Leagues: A competition and everything inside one of its seasons: the table, rounds and fixtures, leaderboards, knockout brackets, team of the week and the season awards.
+	// Leagues: Everything around a league, cup or tournament and its seasons: tables, rounds and brackets, fixtures, leaderboards, awards, transfers and injuries.
 	Leagues *LeaguesService
 	// Rankings
 	Rankings *RankingsService
@@ -43,11 +45,11 @@ type services struct {
 	Venues *VenuesService
 	// Search: One query across teams, players, leagues, managers, referees, series, races, fixtures and venues. The quickest way to the ids every other endpoint asks for.
 	Search *SearchService
-	// Standard odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+	// Standard odds: Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 	Odds *OddsService
-	// Premium odds: A second, deeper odds product beside the Standard odds, on paths of its own (/v2/premium-odds): a longer market list for every event, the record of each price move, and in-play prices the moment they change, over [WebSocket channels of their own](https://datasportsapi.com/docs/premium/websocket/). It is in beta, open on Business and Enterprise at no extra charge; after the beta, Business keeps it with the $299-a-month add-on and Enterprise keeps it in the plan. Any other plan receives 403 entitlement_required, which costs no quota, and there is no access at all through the AI chat, an MCP key or a widget key. Served today are the odds of matches, in play and before them, in the sports that /v2/premium-odds/sports returns; prices ahead of a match are not pushed, so read them over REST. Outrights, results and the races of horses, greyhounds and trotters are not available yet: those endpoints answer, with empty lists and a 404 for any single item. Premium ids are ours but form a numbering of their own, so an event id never works as a /v2/fixtures id. The way from an event to our match is its `fixtureId`: null ahead of the match, filled in for many events, though not for each, once play is under way. Until then, look the event up by name with `q`. A 503 premium_unavailable with Retry-After means a short interruption at our end; try again after that many seconds. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+	// Premium odds: A second, deeper odds product beside the Standard odds, on paths of its own (/v2/premium-odds): a longer market list for every event, the record of each price move, and in-play prices the moment they change, over [WebSocket channels of their own](https://datasportsapi.com/docs/premium/websocket/). It is in beta, open on Business and Enterprise at no extra charge; after the beta, Business keeps it with the $299-a-month add-on and Enterprise keeps it in the plan. Any other plan receives 403 entitlement_required, which costs no quota, and there is no access at all through the AI chat, an MCP key or a widget key. Served today are the odds of matches, in play and before them, in the sports that /v2/premium-odds/sports returns; prices ahead of a match are not pushed, so read them over REST. Outrights, results and the races of horses, greyhounds and trotters are not available yet: those endpoints answer, with empty lists and a 404 for any single item. Premium ids are ours but form a numbering of their own, so an event id never works as a /v2/fixtures id. The way from an event to our match is its `fixtureId`: filled in for many events once play is under way, and in football often before the match as well; while it is null, look the event up by name with `q`. A 503 premium_unavailable with Retry-After means a short interruption at our end; try again after that many seconds. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
 	Premium *PremiumService
-	// Tracking: Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, along with goals, shots, cards, substitutions and set pieces). [Some competitions](https://datasportsapi.com/docs/tracking/events/#pass-coverage) have passes as well, each about half a minute after it was played. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23. How long after play each kind of data arrives is on the [update times](https://datasportsapi.com/docs/freshness/#after-play) page. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+	// Tracking: Ball positions, events placed on the field and a detailed timeline of the match. Enterprise only. This is the REST side; the tracking:{id} WebSocket channel sends the same data live. It exists for football, tennis, basketball, ice hockey, table tennis, American football, baseball and darts, in part of the competitions of each, for matches from 7 November 2026 on. In football, [some competitions](https://datasportsapi.com/docs/tracking/events/#pass-coverage) have passes too. How to read a position differs by sport, see [Coordinates](https://datasportsapi.com/docs/tracking/get/#coordinates), and how long after play each kind of data arrives is on the [update times](https://datasportsapi.com/docs/freshness/#after-play) page. Where the players stand is not part of the API; the live match tracker widget draws them.
 	Tracking *TrackingService
 	// Season exports: This group turns one league season into downloadable files. The work happens in the background: the create call returns at once, the status call tells you when the build is done, and the finished export carries a download link for each file. The files hold the same data the season’s own endpoints return. An account may start 20 exports per UTC day, and every export is kept for 7 days. The group belongs to the Business and Enterprise plans and respects the plan’s history window: a season that had already ended when the window begins answers 403 history_not_in_plan. The window is 90 days on Business; Enterprise has no limit.
 	Exports *ExportsService
@@ -55,6 +57,7 @@ type services struct {
 
 func (c *Client) initServices() {
 	c.Sports = &SportsService{c: c}
+	c.Key = &KeyService{c: c}
 	c.Livescores = &LivescoresService{c: c}
 	c.Fixtures = &FixturesService{c: c}
 	c.Teams = &TeamsService{c: c}
@@ -100,6 +103,22 @@ func (s *SportsService) List(ctx context.Context) (*SportsListResponse, error) {
 func (s *SportsService) Coverage(ctx context.Context) (*SportsCoverageResponse, error) {
 	out := new(SportsCoverageResponse)
 	if err := s.c.do(ctx, "GET", "/v2/coverage", nil, nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// KeyService groups the Key endpoints.
+type KeyService struct{ c *Client }
+
+// Get calls GET /v2/key: Your key.
+//
+// Plans: free, starter, pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/catalog/key-get/
+func (s *KeyService) Get(ctx context.Context) (*KeyGetResponse, error) {
+	out := new(KeyGetResponse)
+	if err := s.c.do(ctx, "GET", "/v2/key", nil, nil, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -809,7 +828,7 @@ func (s *FixturesService) StreakOdds(ctx context.Context, id int64) (*FixturesSt
 	return out, nil
 }
 
-// TeamsService groups the Teams endpoints. A team is whoever takes part: a club, a national side, a tennis player, a fighter, a driver or a constructor. Profiles, fixtures, squads, transfers, season numbers, trophies and rankings live here.
+// TeamsService groups the Teams endpoints. Team is the word for every competitor, so next to clubs and national teams you find tennis players, fighters, drivers and doubles pairs here. You meet the ids in fixtures and standings, or look them up on /v2/search.
 type TeamsService struct{ c *Client }
 
 // Get calls GET /v2/teams/{id}: Team.
@@ -1225,7 +1244,7 @@ func (s *TeamsService) Videos(ctx context.Context, id int64) (*TeamsVideosRespon
 	return out, nil
 }
 
-// PlayersService groups the Players endpoints. The people in a squad: profile, transfer history, the seasons they have numbers for, career tables, match ratings and heatmaps.
+// PlayersService groups the Players endpoints. The people in team sports, with ids from squads, lineups, leaderboards and /v2/search. Anyone who competes alone, like a tennis player, fighter or driver, belongs to [Teams](https://datasportsapi.com/docs/teams/).
 type PlayersService struct{ c *Client }
 
 // Get calls GET /v2/players/{id}: Player.
@@ -1527,7 +1546,7 @@ func (s *TransfersService) ListPages(ctx context.Context, params *TransfersListP
 	}
 }
 
-// LeaguesService groups the Leagues endpoints. A competition and everything inside one of its seasons: the table, rounds and fixtures, leaderboards, knockout brackets, team of the week and the season awards.
+// LeaguesService groups the Leagues endpoints. Everything around a league, cup or tournament and its seasons: tables, rounds and brackets, fixtures, leaderboards, awards, transfers and injuries.
 type LeaguesService struct{ c *Client }
 
 // ShootingZones calls GET /v2/leagues/{id}/shooting-zones: League shooting zones.
@@ -2738,7 +2757,7 @@ func (s *SearchService) QueryPages(ctx context.Context, params *SearchQueryParam
 	}
 }
 
-// OddsService groups the Standard odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named; they have been available since 2026-11-04. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
+// OddsService groups the Standard odds endpoints. Odds are kept apart from match data. Fixtures, lists and stream deltas contain no betting fields, so nothing odds-related reaches your users unless you call the endpoints in this group or subscribe to the odds:{id} channel, the only two places where prices exist. The prices are those of a single bookmaker, before kick-off and in play, and reach us through our data source with no bookmaker named. The endpoints and the live channel are part of the Business and Enterprise plans. Before you show them, check the rules on displaying betting odds that apply where your users are, because they differ from place to place. The prices themselves come from a third party and are information only: not an offer to bet, and not betting advice. Adults only (18+); gamble responsibly.
 type OddsService struct{ c *Client }
 
 // List calls GET /v2/odds: Odds by day.
@@ -2754,7 +2773,7 @@ func (s *OddsService) List(ctx context.Context, params *OddsListParams) (*OddsLi
 	return out, nil
 }
 
-// PremiumService groups the Premium odds endpoints. A second, deeper odds product beside the Standard odds, on paths of its own (/v2/premium-odds): a longer market list for every event, the record of each price move, and in-play prices the moment they change, over [WebSocket channels of their own](https://datasportsapi.com/docs/premium/websocket/). It is in beta, open on Business and Enterprise at no extra charge; after the beta, Business keeps it with the $299-a-month add-on and Enterprise keeps it in the plan. Any other plan receives 403 entitlement_required, which costs no quota, and there is no access at all through the AI chat, an MCP key or a widget key. Served today are the odds of matches, in play and before them, in the sports that /v2/premium-odds/sports returns; prices ahead of a match are not pushed, so read them over REST. Outrights, results and the races of horses, greyhounds and trotters are not available yet: those endpoints answer, with empty lists and a 404 for any single item. Premium ids are ours but form a numbering of their own, so an event id never works as a /v2/fixtures id. The way from an event to our match is its `fixtureId`: null ahead of the match, filled in for many events, though not for each, once play is under way. Until then, look the event up by name with `q`. A 503 premium_unavailable with Retry-After means a short interruption at our end; try again after that many seconds. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
+// PremiumService groups the Premium odds endpoints. A second, deeper odds product beside the Standard odds, on paths of its own (/v2/premium-odds): a longer market list for every event, the record of each price move, and in-play prices the moment they change, over [WebSocket channels of their own](https://datasportsapi.com/docs/premium/websocket/). It is in beta, open on Business and Enterprise at no extra charge; after the beta, Business keeps it with the $299-a-month add-on and Enterprise keeps it in the plan. Any other plan receives 403 entitlement_required, which costs no quota, and there is no access at all through the AI chat, an MCP key or a widget key. Served today are the odds of matches, in play and before them, in the sports that /v2/premium-odds/sports returns; prices ahead of a match are not pushed, so read them over REST. Outrights, results and the races of horses, greyhounds and trotters are not available yet: those endpoints answer, with empty lists and a 404 for any single item. Premium ids are ours but form a numbering of their own, so an event id never works as a /v2/fixtures id. The way from an event to our match is its `fixtureId`: filled in for many events once play is under way, and in football often before the match as well; while it is null, look the event up by name with `q`. A 503 premium_unavailable with Retry-After means a short interruption at our end; try again after that many seconds. The prices come from a third party and are given as information only, never as betting advice. 18+ · Gamble responsibly.
 type PremiumService struct{ c *Client }
 
 // Sports calls GET /v2/premium-odds/sports: Premium sports.
@@ -3043,7 +3062,7 @@ func (s *PremiumService) Antepost(ctx context.Context, params *PremiumAntepostPa
 	return out, nil
 }
 
-// TrackingService groups the Tracking endpoints. Enterprise only. These endpoints are the REST side of the tracking data, and the tracking:{id} WebSocket channel sends the same data as live frames. Two rules hold for all of it. Positions follow the coordinate frame named in TrackingSummary.coordinates, and that frame differs by sport. Darts has no coordinates at all; each dart is placed by the bed it landed in. Tennis uses millimetres, with the centre of the net as the origin. Football, basketball and ice hockey use a 0–100 grid on which the home side attacks towards x = 100 for the whole match. Baseball has none either: its entries say where the runners stand, not where anyone is. A player named in tracking data is a name from the match squad, without an id. What a match holds depends on its sport. Football: a ball track and events during play (the flow of play, meaning attack, dangerous attack, ball safe and change of possession, along with goals, shots, cards, substitutions and set pieces). [Some competitions](https://datasportsapi.com/docs/tracking/events/#pass-coverage) have passes as well, each about half a minute after it was played. Tennis: the positions of the ball and the players as the match is played, with every serve and point. Basketball and ice hockey: a match timeline with the location of each shot, live since 2026-11-13; basketball has post-match events as well. Darts: a live timeline in which each dart and each visit is an entry (since 2026-11-13). Football and tennis gained a live timeline on 2026-11-23. How long after play each kind of data arrives is on the [update times](https://datasportsapi.com/docs/freshness/#after-play) page. Since 2026-11-24 table tennis and American football have live timelines too: every point in table tennis, which has no coordinates, and every play in American football, placed on a single axis of yards from the home goal line (field). Baseball joined on 2026-11-27 with a pitch-by-pitch timeline. Live positions of the players are not part of the API: only the live match tracker widget draws them. Two more live feeds followed: ice hockey’s scout puck spots (/tracking/spots, since 2026-12-11) and table tennis rally events with both players’ positions (/tracking/rally, since 2026-12-12); basketball’s ball track is made of the scout’s ball spots. Tracking has been available since 2026-11-12, for matches from 2026-11-07 on.
+// TrackingService groups the Tracking endpoints. Ball positions, events placed on the field and a detailed timeline of the match. Enterprise only. This is the REST side; the tracking:{id} WebSocket channel sends the same data live. It exists for football, tennis, basketball, ice hockey, table tennis, American football, baseball and darts, in part of the competitions of each, for matches from 7 November 2026 on. In football, [some competitions](https://datasportsapi.com/docs/tracking/events/#pass-coverage) have passes too. How to read a position differs by sport, see [Coordinates](https://datasportsapi.com/docs/tracking/get/#coordinates), and how long after play each kind of data arrives is on the [update times](https://datasportsapi.com/docs/freshness/#after-play) page. Where the players stand is not part of the API; the live match tracker widget draws them.
 type TrackingService struct{ c *Client }
 
 // Get calls GET /v2/fixtures/{id}/tracking: Tracking summary.
@@ -3203,9 +3222,9 @@ func (s *ExportsService) Get(ctx context.Context, id int64) (*ExportsGetResponse
 
 // LivescoresListParams holds the query parameters of List (GET /v2/livescores). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LivescoresListParams struct {
-	// sport slug as listed by /v2/sports, for example football. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// sport slug from /v2/sports, such as football; left out, all sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// minutes, 1 to 30: also return the fixtures that ended within that window, after the live ones; left out, only matches in play.
+	// minutes, 1 to 30: adds the matches that ended within that time. Make it no shorter than your polling interval.
 	Finished *int64
 }
 
@@ -3225,13 +3244,13 @@ func (p *LivescoresListParams) query() url.Values {
 
 // LivescoresWireParams holds the query parameters of Wire (GET /v2/livescores/wire). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LivescoresWireParams struct {
-	// sport slug; only that sport’s moments (all sports when left out). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// only moments of this sport, such as football; left out, all sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// ISO 8601 instant; only moments after it, for example the newest at you already hold.
+	// ISO 8601 time: only later moments. Use the latest at you have.
 	Since *string
-	// ISO 8601 instant; only moments before it, which pages backwards (send the oldest at you received).
+	// ISO 8601 time: only earlier moments. Use the oldest at you received to go further back.
 	Before *string
-	// number of moments, 1–100 (30 when left out). Default: 30.
+	// number of moments, 1 to 100 (30 when left out). Default: 30.
 	Limit *int64
 }
 
@@ -3257,21 +3276,21 @@ func (p *LivescoresWireParams) query() url.Values {
 
 // FixturesListParams holds the query parameters of List (GET /v2/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesListParams struct {
-	// UTC date as YYYY-MM-DD (a local day with tz), from 1990-01-01 to one year in the future. A multi-day cricket match appears on each day it is played (since 2026-11-24). Required.
+	// the day as YYYY-MM-DD, from 1990-01-01 up to a year from now. Required.
 	Date string
-	// sport slug; leave sport, league and category all out to get every sport’s day, read by cursor (since 2026-11-24). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// sport slug from /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// league id — returns only that league’s fixtures for the date, on a single page (page has to be 0).
+	// league id: everything that league plays on the day, in a single answer, so leave page out. Formula 1 and cycling have series ids, which do not work here; their events are on /v2/races.
 	League *int64
-	// category id, as listed by /v2/categories or /v2/fixtures/counts — all leagues of that country, region or tour for the date, sorted by start time, on a single page (page has to be 0). Available since 2026-11-04.
+	// category id, listed by /v2/categories and /v2/fixtures/counts; the answer holds all leagues of the country, region or tour at once, sorted by start time, so leave page out.
 	Category *int64
-	// two-letter Country.code (EN, ES, US …; case-insensitive), used together with sport — returns the date’s fixtures from that country’s categories in the sport, on a single page. Available since 2026-11-04.
+	// two-letter country code (EN, ES, US, upper or lower case), together with sport.
 	Country *string
-	// only when sport is the sole filter: page index 0–99 (defaults to 0), each page covering 10 leagues. Page n holds what the cursor walk reaches after n steps: the same leagues, with leagues that have no fixture that day skipped, so a deep page takes as long to build as walking there. Numbered paging ends at page 99, that is 1,000 leagues, fewer than a busy football day holds; cursor has neither limit and gets to the last league of any day, and reading a whole day by cursor makes each step read only its own page. Default: 0.
+	// page number from 0 to 99, 0 when left out; keep going while meta.hasNextPage is true. Works with sport as the only filter. Default: 0.
 	Page *int64
-	// the meta.nextCursor of the previous page, used instead of page with sport alone or with no filter at all. A cursor works for one hour and only with the sport and date it came from. Available since 2026-11-23.
+	// the meta.nextCursor you received last, in place of page; for one sport or for all of them. It lasts an hour and belongs to the date, sport and tz it was made with.
 	Cursor *string
-	// reads date as a day in your own time: give an IANA zone name (Europe/London, America/New_York), which tracks summer time, so the day the clocks change is 23 or 25 hours long, or a plain offset from -12:00 to +14:00 (+03:00, -05:00, +3, +0530; send + encoded as %2B, since a bare + arrives as a space). You get the fixtures that begin inside that local day, with start times kept in UTC, and meta reports tz plus utcFrom and utcTo, where the day begins and ends in UTC. Leave tz out and the day is a UTC one. Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day.
 	Tz *string
 }
 
@@ -3307,11 +3326,11 @@ func (p *FixturesListParams) query() url.Values {
 
 // FixturesCountsParams holds the query parameters of Counts (GET /v2/fixtures/counts). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesCountsParams struct {
-	// UTC date as YYYY-MM-DD, defaults to today; accepts 1990-01-01 to one year ahead. If sport is omitted, only today is allowed.
+	// the day as YYYY-MM-DD, from 1990-01-01 up to a year from now; today when left out. Any other day needs sport.
 	Date *string
-	// sport slug — breaks the date’s count down by category; those per-category figures are the source’s own, so a day’s total can sit below what /v2/fixtures serves by the number of fixtures whose sides are still undecided (qualifier or TBD slots). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// sport slug: splits the count of this sport by category. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// only together with sport: counts the local day in that zone, the same window /v2/fixtures reads with that tz (an IANA zone or a fixed offset; meta repeats tz, utcFrom and utcTo). Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day. Needs sport.
 	Tz *string
 }
 
@@ -3334,21 +3353,21 @@ func (p *FixturesCountsParams) query() url.Values {
 
 // FixturesSummaryParams holds the query parameters of Summary (GET /v2/fixtures/summary). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesSummaryParams struct {
-	// UTC date as YYYY-MM-DD (a local day with tz). Required.
+	// the day as YYYY-MM-DD, from 1990-01-01 up to a year from now. Required.
 	Date string
-	// sport slug; with no sport, league or category, every sport’s day, read by cursor. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// sport slug; every sport when sport, league and category are all left out. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// league id, as on /v2/fixtures.
+	// league id: everything that league plays on the day, in a single answer, so leave page out. Formula 1 and cycling have series ids, which do not work here; their events are on /v2/races.
 	League *int64
-	// category id, as on /v2/fixtures.
+	// category id; the answer holds all leagues of the country, region or tour at once, so leave page out.
 	Category *int64
-	// together with sport: a two-letter Country.code, as on /v2/fixtures.
+	// two-letter country code (EN, ES, US, upper or lower case), together with sport.
 	Country *string
-	// only with sport as the sole filter: page index 0–99, 50 leagues a page; paging by cursor has no such cap and gets to the end of any day. Default: 0.
+	// page number from 0 to 99, 0 when left out; keep going while meta.hasNextPage is true. Works with sport as the only filter. Default: 0.
 	Page *int64
-	// the meta.nextCursor of the previous page.
+	// the meta.nextCursor you received last, in place of page; it lasts an hour.
 	Cursor *string
-	// reads date as a day in your own time: give an IANA zone name (Europe/London, America/New_York), which tracks summer time, so the day the clocks change is 23 or 25 hours long, or a plain offset from -12:00 to +14:00 (+03:00, -05:00, +3, +0530; send + encoded as %2B, since a bare + arrives as a space). You get the fixtures that begin inside that local day, with start times kept in UTC, and meta reports tz plus utcFrom and utcTo, where the day begins and ends in UTC. Leave tz out and the day is a UTC one. Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day.
 	Tz *string
 }
 
@@ -3384,9 +3403,9 @@ func (p *FixturesSummaryParams) query() url.Values {
 
 // FixturesTrendingParams holds the query parameters of Trending (GET /v2/fixtures/trending). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesTrendingParams struct {
-	// two-letter Country.code (US, GB, ES …; case-insensitive). Required.
+	// two-letter country code (US, GB, ES, upper or lower case). EN, SX, WA and NX all return the United Kingdom’s list. Required.
 	Country string
-	// sport slug: keep one sport from the country’s list. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// keeps only the trending fixtures of one sport. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 }
 
@@ -3404,13 +3423,13 @@ func (p *FixturesTrendingParams) query() url.Values {
 
 // FixturesChangedParams holds the query parameters of Changed (GET /v2/fixtures/changed). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesChangedParams struct {
-	// ISO 8601 instant, exclusive: only fixtures changed after it; at most 7 days back. Required.
+	// ISO 8601 time, no more than 7 days ago: only later changes. Required.
 	Since string
-	// sport slug: only that sport's fixtures. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// only fixtures of this sport. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// the previous page's meta.nextCursor, sent with the same since and sport.
+	// the meta.nextCursor you received last; keep since and sport as they were.
 	Cursor *string
-	// fixtures per page, 1–100 (default 50). Default: 50.
+	// fixtures on a page, 1 to 100 (50 when left out). Default: 50.
 	Limit *int64
 }
 
@@ -3434,11 +3453,11 @@ func (p *FixturesChangedParams) query() url.Values {
 
 // FixturesMainEventsParams holds the query parameters of MainEvents (GET /v2/fixtures/main-events). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesMainEventsParams struct {
-	// UTC date as YYYY-MM-DD. Required.
+	// the day as YYYY-MM-DD. Required.
 	Date string
-	// mma (the default): main events are kept for MMA cards and nothing else. One of: mma. Default: "mma".
+	// mma, which is the default and the only sport with main events. One of: mma. Default: "mma".
 	Sport *string
-	// reads date as a day in your own time: give an IANA zone name (Europe/London, America/New_York), which tracks summer time, so the day the clocks change is 23 or 25 hours long, or a plain offset from -12:00 to +14:00 (+03:00, -05:00, +3, +0530; send + encoded as %2B, since a bare + arrives as a space). You get the fixtures that begin inside that local day, with start times kept in UTC, and meta reports tz plus utcFrom and utcTo, where the day begins and ends in UTC. Leave tz out and the day is a UTC one. Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day.
 	Tz *string
 }
 
@@ -3459,9 +3478,9 @@ func (p *FixturesMainEventsParams) query() url.Values {
 
 // FixturesShotmapParams holds the query parameters of Shotmap (GET /v2/fixtures/{id}/shotmap). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesShotmapParams struct {
-	// basketball only: home | away, because each team’s chart is served separately; every other sport rejects it. Basketball needs either team or player. One of: home, away.
+	// home or away. For basketball you have to send this or player, one of the two; all other sports reject it. One of: home, away.
 	Team *string
-	// basketball only, in place of team: a player id, to get that one player’s shots, each with the quarter it was taken in (period).
+	// basketball only, in place of team: a player id whose shots you want.
 	Player *int64
 }
 
@@ -3498,7 +3517,7 @@ func (p *FixturesStandingsParams) query() url.Values {
 
 // FixturesTeamHeatmapParams holds the query parameters of TeamHeatmap (GET /v2/fixtures/{id}/heatmap). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesTeamHeatmapParams struct {
-	// home | away: the side whose map you want. One of: home, away. Required.
+	// home or away. One of: home, away. Required.
 	Team string
 }
 
@@ -3513,11 +3532,11 @@ func (p *FixturesTeamHeatmapParams) query() url.Values {
 
 // TeamsFixturesParams holds the query parameters of Fixtures (GET /v2/teams/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsFixturesParams struct {
-	// recent | upcoming; upcoming when omitted. One of: recent, upcoming. Default: "upcoming".
+	// upcoming, which is the default, for matches ahead (nearest first), or recent for those in play, finished or called off (latest first). One of: recent, upcoming. Default: "upcoming".
 	Type *string
-	// zero-based page number, a whole number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
-	// sports with doubles (tennis, badminton and the like), with type=recent or, since 2026-11-24, type=upcoming: singles | doubles, to list only that kind of match. A doubles match lists two pairs, one of them his; leave discipline out and only his singles matches come back. A page the filter leaves empty says hasNextPage false. One of: singles, doubles.
+	// for players of tennis, table tennis and badminton: singles, which you also get without it, or doubles. No effect in other sports. One of: singles, doubles.
 	Discipline *string
 }
 
@@ -3540,11 +3559,11 @@ func (p *TeamsFixturesParams) query() url.Values {
 
 // TeamsStatisticsParams holds the query parameters of Statistics (GET /v2/teams/{id}/statistics). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsStatisticsParams struct {
-	// league id — for example, the league of one of the team’s fixtures. Required.
+	// league id, as listed on /v2/teams/{id}/statistics/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3563,11 +3582,11 @@ func (p *TeamsStatisticsParams) query() url.Values {
 
 // TeamsStatisticRanksParams holds the query parameters of StatisticRanks (GET /v2/teams/{id}/statistics/ranks). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsStatisticRanksParams struct {
-	// league id — for example, the league of one of the team’s fixtures. Required.
+	// league id, as listed on /v2/teams/{id}/statistics/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3586,9 +3605,9 @@ func (p *TeamsStatisticRanksParams) query() url.Values {
 
 // TeamsGoalDistributionParams holds the query parameters of GoalDistribution (GET /v2/teams/{id}/goal-distribution). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsGoalDistributionParams struct {
-	// league id — for example, the league of one of the team’s fixtures. Required.
+	// league id, as listed on /v2/teams/{id}/statistics/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
 }
 
@@ -3604,7 +3623,7 @@ func (p *TeamsGoalDistributionParams) query() url.Values {
 
 // TeamsRacesParams holds the query parameters of Races (GET /v2/teams/{id}/races). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsRacesParams struct {
-	// series season id, taken from /v2/teams/{id}/race-seasons (works for every race sport) or /v2/series/{id}/seasons. Required.
+	// season id, taken from /v2/teams/{id}/race-seasons. Required.
 	Season int64
 }
 
@@ -3619,7 +3638,7 @@ func (p *TeamsRacesParams) query() url.Values {
 
 // TeamsYearStatisticsParams holds the query parameters of YearStatistics (GET /v2/teams/{id}/year-statistics). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsYearStatisticsParams struct {
-	// calendar year such as 2026. Required.
+	// calendar year from 1990 to 2100, such as 2026. Required.
 	Year int64
 }
 
@@ -3634,9 +3653,9 @@ func (p *TeamsYearStatisticsParams) query() url.Values {
 
 // TeamsPositionHistoryParams holds the query parameters of PositionHistory (GET /v2/teams/{id}/position-history). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsPositionHistoryParams struct {
-	// league id, for instance one returned by /v2/teams/{id}/leagues. Required.
+	// league id, as listed on /v2/teams/{id}/standings/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
 }
 
@@ -3652,17 +3671,17 @@ func (p *TeamsPositionHistoryParams) query() url.Values {
 
 // TeamsTopPlayersParams holds the query parameters of TopPlayers (GET /v2/teams/{id}/top-players). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TeamsTopPlayersParams struct {
-	// id of a league the team competes in (see /v2/teams/{id}/leagues). Required.
+	// league id, as listed on /v2/teams/{id}/top-players/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither. A tennis tournament instead defaults to mainDraw when it has a main draw, and to overall when it does not; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// restricts the response to a single leaderboard, named by one of this season’s categories such as goals; an unrecognised value returns 400 listing the season’s categories; if the season has no leaderboards at all, the list comes back empty (since 2026-12-22).
+	// a single board, by the name of its category (goals, for example). If the season lacks it, the list is empty; a name that no season uses is a 400.
 	Category *string
-	// number of entries in each leaderboard, 1–50 (defaults to 10). Default: 10.
+	// players per board, 1 to 50 (10 when left out). Default: 10.
 	Limit *int64
-	// which block of limit entries to return, 0–49; the default 0 shows the leaders. Default: 0.
+	// page number from 0 to 49, 0 (the leaders) when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -3690,7 +3709,7 @@ func (p *TeamsTopPlayersParams) query() url.Values {
 
 // PlayersFixturesParams holds the query parameters of Fixtures (GET /v2/players/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersFixturesParams struct {
-	// zero-based page number, a whole number from 0 to 50; the default 0 holds the most recent fixtures. Default: 0.
+	// page number from 0 to 50, 0 (the latest) when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -3707,11 +3726,11 @@ func (p *PlayersFixturesParams) query() url.Values {
 
 // PlayersStatisticsParams holds the query parameters of Statistics (GET /v2/players/{id}/statistics). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersStatisticsParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons; or the league's allTimeSeasonId from /v2/players/{id}/seasons for career totals in that league (since 2026-11-27; refused with 403 history_not_in_plan on plans with a history window). Required.
+	// season id out of that list. Required.
 	Season int64
-	// a type the season offers according to /seasons (overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds)); when omitted, the season’s native type applies — overall, otherwise regularSeason, and playoffs if it has neither. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3730,11 +3749,11 @@ func (p *PlayersStatisticsParams) query() url.Values {
 
 // PlayersShotChartParams holds the query parameters of ShotChart (GET /v2/players/{id}/shot-chart). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersShotChartParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3753,13 +3772,13 @@ func (p *PlayersShotChartParams) query() url.Values {
 
 // PlayersPitchesParams holds the query parameters of Pitches (GET /v2/players/{id}/pitches). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersPitchesParams struct {
-	// league id. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// batter (the pitches he faced at the plate) | pitcher (the pitches he threw). One of: batter, pitcher. Required.
+	// pitcher for those the player threw, batter for those the player faced. One of: batter, pitcher. Required.
 	Role string
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3779,11 +3798,11 @@ func (p *PlayersPitchesParams) query() url.Values {
 
 // PlayersStatisticsRankingsParams holds the query parameters of StatisticsRankings (GET /v2/players/{id}/statistics/rankings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersStatisticsRankingsParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
-	// statistics type, one of those the season offers in /v2/players/{id}/seasons. Left out, the season's own default applies: overall, or regularSeason in leagues such as the NBA and NHL, and playoffs for a season with neither; meta.type says which was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
 }
 
@@ -3802,9 +3821,9 @@ func (p *PlayersStatisticsRankingsParams) query() url.Values {
 
 // PlayersPenaltiesParams holds the query parameters of Penalties (GET /v2/players/{id}/penalties). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersPenaltiesParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
 }
 
@@ -3820,9 +3839,9 @@ func (p *PlayersPenaltiesParams) query() url.Values {
 
 // PlayersHeatmapParams holds the query parameters of Heatmap (GET /v2/players/{id}/heatmap). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersHeatmapParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
 }
 
@@ -3838,9 +3857,9 @@ func (p *PlayersHeatmapParams) query() url.Values {
 
 // PlayersRatingsParams holds the query parameters of Ratings (GET /v2/players/{id}/ratings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type PlayersRatingsParams struct {
-	// league id, as listed by /v2/players/{id}/seasons. Required.
+	// league id, as listed on /v2/players/{id}/seasons. Required.
 	League int64
-	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	// season id out of that list. Required.
 	Season int64
 }
 
@@ -3856,19 +3875,19 @@ func (p *PlayersRatingsParams) query() url.Values {
 
 // TransfersListParams holds the query parameters of List (GET /v2/transfers). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TransfersListParams struct {
-	// latest | fee | popular; latest when omitted. One of: latest, fee, popular. Default: "latest".
+	// latest, which is the default, puts the newest on top; fee the most expensive; popular the best-known players. One of: latest, fee, popular. Default: "latest".
 	Sort *string
-	// league id; keeps only moves into or out of that league’s clubs.
+	// league id, to see only the moves into and out of its clubs.
 	League *int64
-	// goalkeeper | defender | midfielder | forward. One of: goalkeeper, defender, midfielder, forward.
+	// one of goalkeeper, defender, midfielder and forward. One of: goalkeeper, defender, midfielder, forward.
 	Position *string
-	// two-letter country code in the form Country.code uses, case-insensitive (England EN, Scotland SX, Wales WA, Northern Ireland NX).
+	// two-letter country code such as BR. The home nations have their own: EN for England, SX for Scotland, WA for Wales, NX for Northern Ireland.
 	Nationality *string
-	// minimum player age in whole years, 15–45.
+	// lowest age to include, from 15 to 45.
 	MinAge *int64
-	// maximum player age in whole years, 15–45; must not be lower than minAge.
+	// highest age to include, from 15 to 45 and at least minAge.
 	MaxAge *int64
-	// page number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -3905,9 +3924,9 @@ func (p *TransfersListParams) query() url.Values {
 type LeaguesShootingZonesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s native type applies: overall if the season has one (football), otherwise regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the one applied. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (European basketball of earlier years), or mainDraw and qualification in tennis. When left out, overall, except in leagues with playoffs like the NBA, where it is regularSeason. meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// player (the default) or game. One of: player, game. Default: "player".
+	// what the values are spread over: player, which is the default, or game. One of: player, game. Default: "player".
 	Per *string
 }
 
@@ -3975,9 +3994,9 @@ func (p *LeaguesTeamsParams) query() url.Values {
 type LeaguesStandingsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// pass all to get the season’s complete set of tables, typed StandingsGroup[]. One of: all.
+	// all to get each table of the season; left out, you get one. One of: all.
 	Group *string
-	// which games count: overall (all of them; the default), home or away (only that side’s games); total, the old name for overall, keeps working for one more release. One of: overall, home, away, total. Default: "overall".
+	// overall, which is the default (total, the former name, still works), home for home matches only, or away for away matches only. One of: overall, home, away, total. Default: "overall".
 	Type *string
 }
 
@@ -4015,15 +4034,15 @@ func (p *LeaguesRoundsParams) query() url.Values {
 type LeaguesFixturesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// round number taken from /rounds, between 1 and 9999; mandatory unless type is set.
+	// round number from 1 to 9999, taken from /v2/leagues/{id}/rounds. Required if type is missing.
 	Round *int64
-	// slug of the round as given by /rounds, if the round has one (only together with round).
+	// slug of that round, if /rounds shows one. Goes with round.
 	Slug *string
-	// prefix of the round as given by /rounds; applied only in combination with slug.
+	// prefix of that round, if /rounds shows one. Goes with slug.
 	Prefix *string
-	// recent | upcoming — returns one page drawn from the whole season rather than a single round; mandatory unless round is set. One of: recent, upcoming.
+	// recent or upcoming. Required if round is missing. One of: recent, upcoming.
 	Type *string
-	// with type only: zero-based page number, a whole number from 0 to 99 (defaults to 0). Default: 0.
+	// page number from 0 to 5999, 0 when left out; keep going while meta.hasNextPage is true. Goes with type. No season is long enough to reach 5999. Default: 0.
 	Page *int64
 }
 
@@ -4055,13 +4074,13 @@ func (p *LeaguesFixturesParams) query() url.Values {
 type LeaguesTopPlayersParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (basketball), or mainDraw and qualification in tennis. When left out, the season’s main one; meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed; if the season has no leaderboards at all, the list comes back empty (since 2026-12-22).
+	// a single board, by the name of its category (goals, for example). If the season lacks it, the list is empty; a name that no season uses is a 400.
 	Category *string
-	// how many entries each leaderboard returns, 1–50 (10 if omitted). Default: 10.
+	// places per board, 1 to 50 (10 when left out). Default: 10.
 	Limit *int64
-	// which slice of limit entries to return, 0–49; 0 (the default) starts at the leaders. Default: 0.
+	// page number from 0 to 49, 0 (the leaders) when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4090,9 +4109,9 @@ func (p *LeaguesTopPlayersParams) query() url.Values {
 type LeaguesTopPerformancesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (basketball), or mainDraw and qualification in tennis. When left out, the season’s main one; meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// restricts the response to a single statistic key from the list (e.g. topSpeed).
+	// a single statistic, by the name of its category (topSpeed, for example). If it is unknown, the list is empty.
 	Category *string
 }
 
@@ -4113,9 +4132,9 @@ func (p *LeaguesTopPerformancesParams) query() url.Values {
 
 // LeaguesDraftParams holds the query parameters of Draft (GET /v2/leagues/{id}/draft). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesDraftParams struct {
-	// year of the draft, for example 2026. Required.
+	// year of the draft, from 1950 up to next year. Required.
 	Year int64
-	// round number, 1–20; defaults to 1 (the NBA draft has 2 rounds, the NFL’s 7). Default: 1.
+	// round from 1 to 20, 1 when left out. An NBA draft has 2, an NFL draft 7. Default: 1.
 	Round *int64
 }
 
@@ -4148,7 +4167,7 @@ func (p *LeaguesDraftInfoParams) query() url.Values {
 
 // LeaguesTransfersParams holds the query parameters of Transfers (GET /v2/leagues/{id}/transfers). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesTransfersParams struct {
-	// page number from 0 to 50 (defaults to 0, the most recent moves). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4242,7 +4261,7 @@ func (p *LeaguesGroupFixturesParams) query() url.Values {
 type LeaguesVenueFixturesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// page number starting at 0, up to 50 (default 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4260,7 +4279,7 @@ func (p *LeaguesVenueFixturesParams) query() url.Values {
 
 // LeaguesRecentPerformancesParams holds the query parameters of RecentPerformances (GET /v2/leagues/{id}/top-performances/recent). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesRecentPerformancesParams struct {
-	// points (the default), rebounds, assists, steals, blocks or rating. One of: points, rebounds, assists, steals, blocks, rating. Default: "points".
+	// the figure that decides: points, which is the default, rebounds, assists, steals, blocks or rating. One of: points, rebounds, assists, steals, blocks, rating. Default: "points".
 	Order *string
 }
 
@@ -4279,13 +4298,13 @@ func (p *LeaguesRecentPerformancesParams) query() url.Values {
 type LeaguesTopTeamsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// overall | home | away | regularSeason | playoffs | mainDraw (a tennis tournament’s main draw) | top16 (basketball’s Top 16) | qualification (a competition’s qualifying rounds). When omitted, the season’s own default applies: mainDraw for a tennis tournament that has one (since 2026-11-23; pass overall to include the qualifying rounds), otherwise overall if the season has it (football), else regularSeason (NBA, NHL, …), and playoffs for a season with neither; meta.type reports the value used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
+	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (basketball), or mainDraw and qualification in tennis. When left out, the season’s main one; meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// restricts the response to one leaderboard, given as one of this season’s categories (e.g. goals); an unknown value returns 400 with the season’s categories listed; if the season has no leaderboards at all, the list comes back empty (since 2026-12-22).
+	// a single board, by the name of its category (goals, for example). If the season lacks it, the list is empty; a name that no season uses is a 400.
 	Category *string
-	// how many entries each leaderboard returns, 1–50 (10 if omitted). Default: 10.
+	// places per board, 1 to 50 (10 when left out). Default: 10.
 	Limit *int64
-	// which slice of limit entries to return, 0–49; 0 (the default) starts at the leaders. Default: 0.
+	// page number from 0 to 49, 0 (the leaders) when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4314,17 +4333,17 @@ func (p *LeaguesTopTeamsParams) query() url.Values {
 type LeaguesPlayerStatisticsParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// summary (default) | attack | defense | passing | goalkeeping | other — selects the set of statistics returned on each row. One of: summary, attack, defense, passing, goalkeeping, other. Default: "summary".
+	// the set of statistics: summary, which is the default, attack, defense, passing, goalkeeping or other. One of: summary, attack, defense, passing, goalkeeping, other. Default: "summary".
 	Group *string
-	// season-statistic key used for sorting; defaults to averageRating, and an invalid key returns a 400 listing the accepted ones. One of: accurateCrosses, accurateCrossesPercentage, accurateFinalThirdPasses, accurateLongBalls, accurateLongBallsPercentage, accurateOppositionHalfPasses, accurateOwnHalfPasses, accuratePasses, accuratePassesPercentage, aerialDuelsWon, aerialDuelsWonPercentage, appearances, assists, averageRating, bigChancesCreated, bigChancesMissed, blocks, cleanSheets, clearances, crossesNotClaimed, dispossessed, dribbledPast, duelsWon, duelsWonPercentage, errorsLeadingToGoal, errorsLeadingToShot, expectedGoals, fouls, freeKickGoals, goalConversionPercentage, goals, goalsConcededInsideBox, goalsConcededOutsideBox, goalsInsideBox, goalsOutsideBox, groundDuelsWon, groundDuelsWonPercentage, headedGoals, highClaims, hitWoodwork, inaccuratePasses, interceptions, keyPasses, leftFootGoals, matchesStarted, minutesPlayed, offsides, ownGoals, passToAssist, passes, penaltiesConceded, penaltiesFaced, penaltiesTaken, penaltiesWon, penaltyConversion, penaltyGoals, penaltySaves, possessionLost, punches, redCards, rightFootGoals, runsOut, savedShotsFromInsideTheBox, savedShotsFromOutsideTheBox, saves, setPieceConversion, setPieceShots, shotsBlocked, shotsOffGoal, shotsOnGoal, successfulDribbles, successfulDribblesPercentage, successfulRunsOut, tackles, totalShots, wasFouled, yellowCards. Default: "averageRating".
+	// the statistic that decides the order, averageRating when left out. For an unknown one, the 400 names those you can use. One of: accurateCrosses, accurateCrossesPercentage, accurateFinalThirdPasses, accurateLongBalls, accurateLongBallsPercentage, accurateOppositionHalfPasses, accurateOwnHalfPasses, accuratePasses, accuratePassesPercentage, aerialDuelsWon, aerialDuelsWonPercentage, appearances, assists, averageRating, bigChancesCreated, bigChancesMissed, blocks, cleanSheets, clearances, crossesNotClaimed, dispossessed, dribbledPast, duelsWon, duelsWonPercentage, errorsLeadingToGoal, errorsLeadingToShot, expectedGoals, fouls, freeKickGoals, goalConversionPercentage, goals, goalsConcededInsideBox, goalsConcededOutsideBox, goalsInsideBox, goalsOutsideBox, groundDuelsWon, groundDuelsWonPercentage, headedGoals, highClaims, hitWoodwork, inaccuratePasses, interceptions, keyPasses, leftFootGoals, matchesStarted, minutesPlayed, offsides, ownGoals, passToAssist, passes, penaltiesConceded, penaltiesFaced, penaltiesTaken, penaltiesWon, penaltyConversion, penaltyGoals, penaltySaves, possessionLost, punches, redCards, rightFootGoals, runsOut, savedShotsFromInsideTheBox, savedShotsFromOutsideTheBox, saves, setPieceConversion, setPieceShots, shotsBlocked, shotsOffGoal, shotsOnGoal, successfulDribbles, successfulDribblesPercentage, successfulRunsOut, tackles, totalShots, wasFouled, yellowCards. Default: "averageRating".
 	Order *string
-	// desc (default) | asc. One of: desc, asc. Default: "desc".
+	// desc, which is the default, for the highest first, or asc. One of: desc, asc. Default: "desc".
 	Direction *string
-	// zero-based page number, an integer from 0 to 49 (0 if omitted). Default: 0.
+	// page number from 0 to 49, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
-	// one or more of goalkeeper, defender, midfielder, forward, separated by commas.
+	// goalkeeper, defender, midfielder or forward; separate several with commas.
 	Position *string
-	// team id; restricts the rows to that team’s players.
+	// team id, to see the players of that team only.
 	Team *int64
 }
 
@@ -4389,7 +4408,7 @@ func (p *LeaguesTeamOfTheWeekPeriodsParams) query() url.Values {
 type LeaguesTeamOfTheWeekParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
 	Season int64
-	// a period id listed by /v2/leagues/{id}/team-of-the-week/periods; defaults to the latest period.
+	// period id, taken from /v2/leagues/{id}/team-of-the-week/periods; left out, the latest.
 	Period *int64
 }
 
@@ -4437,11 +4456,11 @@ func (p *LeaguesPlayerOfTheSeasonRaceParams) query() url.Values {
 
 // LeaguesListParams holds the query parameters of List (GET /v2/leagues). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesListParams struct {
-	// category id from /v2/categories; use it on its own, never combined with country.
+	// category id from /v2/categories. Cannot be combined with country.
 	Category *int64
-	// sport slug; must be paired with country. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// a slug from /v2/sports. Goes with country. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// Country.code value, two letters (EN, ES, US, …), case-insensitive; only valid together with sport. A country that has no leagues in that sport gives an empty list, not an error.
+	// two-letter country code such as EN, ES or US, in upper or lower case. Goes with sport.
 	Country *string
 }
 
@@ -4464,9 +4483,9 @@ func (p *LeaguesListParams) query() url.Values {
 
 // LeaguesPopularParams holds the query parameters of Popular (GET /v2/leagues/popular). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesPopularParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
+	// a slug from /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
-	// two-letter country code of the visitor (TR, GB, US, …; case-insensitive). If omitted, the source’s international list is returned.
+	// two-letter code of the visitor’s country, such as US, GB or ES, in upper or lower case; left out, you get an international list.
 	Country *string
 }
 
@@ -4499,7 +4518,7 @@ func (p *LeaguesOddsParams) query() url.Values {
 
 // RankingsListParams holds the query parameters of List (GET /v2/rankings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RankingsListParams struct {
-	// sport slug; limits the list to rankings of that sport. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// a slug from /v2/sports, to list the rankings of that sport only. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
 }
 
@@ -4516,7 +4535,7 @@ func (p *RankingsListParams) query() url.Values {
 
 // CategoriesListParams holds the query parameters of List (GET /v2/categories). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type CategoriesListParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
+	// a slug from /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
 }
 
@@ -4531,9 +4550,9 @@ func (p *CategoriesListParams) query() url.Values {
 
 // CategoriesCalendarParams holds the query parameters of Calendar (GET /v2/calendar). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type CategoriesCalendarParams struct {
-	// tennis category id, as listed by /v2/categories?sport=tennis (ATP, WTA, Challenger, ITF, …). Required.
+	// id of a tour (ATP, WTA, Challenger, ITF and others), taken from /v2/categories?sport=tennis. Required.
 	Category int64
-	// month in YYYY-MM format, at most next year; a month older than your plan’s history window counts as history. Required.
+	// the month as YYYY-MM, December of next year at the latest. Required.
 	Month string
 }
 
@@ -4549,9 +4568,9 @@ func (p *CategoriesCalendarParams) query() url.Values {
 
 // RacesCalendarParams holds the query parameters of Calendar (GET /v2/races/calendar). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RacesCalendarParams struct {
-	// UTC month in YYYY-MM format. Required.
+	// the month as YYYY-MM. Required.
 	Month string
-	// motorsport | cycling. One of: motorsport, cycling. Required.
+	// motorsport or cycling. One of: motorsport, cycling. Required.
 	Sport string
 }
 
@@ -4567,11 +4586,11 @@ func (p *RacesCalendarParams) query() url.Values {
 
 // RacesListParams holds the query parameters of List (GET /v2/races). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RacesListParams struct {
-	// UTC date in YYYY-MM-DD format. Required.
+	// the day as YYYY-MM-DD. Required.
 	Date string
-	// motorsport | cycling. One of: motorsport, cycling. Required.
+	// motorsport or cycling. One of: motorsport, cycling. Required.
 	Sport string
-	// reads date as a day in your own time: give an IANA zone name (Europe/London, America/New_York), which tracks summer time, so the day the clocks change is 23 or 25 hours long, or a plain offset from -12:00 to +14:00 (+03:00, -05:00, +3, +0530; send + encoded as %2B, since a bare + arrives as a space). You get the fixtures that begin inside that local day, with start times kept in UTC, and meta reports tz plus utcFrom and utcTo, where the day begins and ends in UTC. Leave tz out and the day is a UTC one. Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day.
 	Tz *string
 }
 
@@ -4590,7 +4609,7 @@ func (p *RacesListParams) query() url.Values {
 
 // RacesResultsParams holds the query parameters of Results (GET /v2/races/{id}/results). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RacesResultsParams struct {
-	// id of one of the race’s sessions, or of a qualifying part from its parts, as listed by /v2/races/{id}/sessions.
+	// id of a session or of a part of qualifying, taken from /v2/races/{id}/sessions.
 	Session *int64
 }
 
@@ -4607,7 +4626,7 @@ func (p *RacesResultsParams) query() url.Values {
 
 // RacesLapsParams holds the query parameters of Laps (GET /v2/races/{id}/laps). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RacesLapsParams struct {
-	// which session to chart, by id from /v2/races/{id}/sessions; without it the main race session is used.
+	// session id, taken from /v2/races/{id}/sessions; left out, the main race.
 	Session *int64
 }
 
@@ -4624,7 +4643,7 @@ func (p *RacesLapsParams) query() url.Values {
 
 // SeriesListParams holds the query parameters of List (GET /v2/series). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesListParams struct {
-	// motorsport or cycling category id — list them with /v2/categories?sport=motorsport or ?sport=cycling. Required.
+	// category id, taken from /v2/categories?sport=motorsport or /v2/categories?sport=cycling. Required.
 	Category int64
 }
 
@@ -4639,7 +4658,7 @@ func (p *SeriesListParams) query() url.Values {
 
 // SeriesRacesParams holds the query parameters of Races (GET /v2/series/{id}/races). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesRacesParams struct {
-	// season id from /v2/series/{id}/seasons. Left out, the call answers for the season in progress: the newest season as soon as one of its races has started, and until then the season before it (meta.season names the one served).
+	// season id, taken from /v2/series/{id}/seasons; left out, the latest season under way or finished. meta.season tells which it was.
 	Season *int64
 }
 
@@ -4656,9 +4675,9 @@ func (p *SeriesRacesParams) query() url.Values {
 
 // SeriesStandingsParams holds the query parameters of Standings (GET /v2/series/{id}/standings). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesStandingsParams struct {
-	// season id from /v2/series/{id}/seasons. Left out, the call answers for the season in progress: the newest season as soon as one of its races has started, and until then the season before it (meta.season names the one served).
+	// season id, taken from /v2/series/{id}/seasons; left out, the latest season under way or finished. meta.season tells which it was.
 	Season *int64
-	// competitors (default) | teams. One of: competitors, teams. Default: "competitors".
+	// competitors, which is the default, for the drivers, or teams for the teams or constructors. One of: competitors, teams. Default: "competitors".
 	Type *string
 }
 
@@ -4678,9 +4697,9 @@ func (p *SeriesStandingsParams) query() url.Values {
 
 // SeriesOddsParams holds the query parameters of Odds (GET /v2/series/{id}/odds). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesOddsParams struct {
-	// season id from /v2/series/{id}/seasons. Left out, you get the newest season when it already has markets (next year’s prices open before its first race), and otherwise the one in progress; meta.season names the season used.
+	// season id, taken from /v2/series/{id}/seasons; left out, the latest season that has odds, which may not have started. meta.season tells which it was.
 	Season *int64
-	// id of a driver or a constructor, from /v2/series/{id}/standings; narrows each market to that one choice where present.
+	// id of a driver or constructor, taken from /v2/series/{id}/standings, to get that choice alone.
 	Team *int64
 }
 
@@ -4700,9 +4719,9 @@ func (p *SeriesOddsParams) query() url.Values {
 
 // SeriesRaceStandingsParams holds the query parameters of RaceStandings (GET /v2/series/{id}/standings/races). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SeriesRaceStandingsParams struct {
-	// season id from /v2/series/{id}/seasons. Left out, the call answers for the season in progress: the newest season as soon as one of its races has started, and until then the season before it (meta.season names the one served).
+	// season id, taken from /v2/series/{id}/seasons; left out, the latest season under way or finished. meta.season tells which it was.
 	Season *int64
-	// competitors (default) | teams. One of: competitors, teams. Default: "competitors".
+	// competitors, which is the default, for the drivers, or teams for the teams or constructors. One of: competitors, teams. Default: "competitors".
 	Type *string
 }
 
@@ -4722,9 +4741,9 @@ func (p *SeriesRaceStandingsParams) query() url.Values {
 
 // RefereesFixturesParams holds the query parameters of Fixtures (GET /v2/referees/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type RefereesFixturesParams struct {
-	// recent | upcoming; upcoming when omitted. One of: recent, upcoming. Default: "upcoming".
+	// upcoming, which is the default, for matches ahead (nearest first), or recent for those in play, finished or called off (latest first). One of: recent, upcoming. Default: "upcoming".
 	Type *string
-	// zero-based page number, a whole number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4744,7 +4763,7 @@ func (p *RefereesFixturesParams) query() url.Values {
 
 // AgenciesSeasonStatsParams holds the query parameters of SeasonStats (GET /v2/agencies/{id}/season-stats). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type AgenciesSeasonStatsParams struct {
-	// club | national; club when omitted. One of: club, national. Default: "club".
+	// club, which is the default, for matches with their clubs, or national for those with their national teams. One of: club, national. Default: "club".
 	Scope *string
 }
 
@@ -4761,9 +4780,9 @@ func (p *AgenciesSeasonStatsParams) query() url.Values {
 
 // ManagersFixturesParams holds the query parameters of Fixtures (GET /v2/managers/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type ManagersFixturesParams struct {
-	// recent | upcoming; upcoming when omitted. One of: recent, upcoming. Default: "upcoming".
+	// upcoming, which is the default, for matches ahead (nearest first), or recent for those in play, finished or called off (latest first). One of: recent, upcoming. Default: "upcoming".
 	Type *string
-	// zero-based page number, a whole number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4783,11 +4802,11 @@ func (p *ManagersFixturesParams) query() url.Values {
 
 // VenuesFixturesParams holds the query parameters of Fixtures (GET /v2/venues/{id}/fixtures). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type VenuesFixturesParams struct {
-	// sport slug taken from VenueProfile.sports; when omitted, every sport played at the venue (since 2026-11-23; meta.sport is then null). One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
+	// a slug from sports on /v2/venues/{id}, such as basketball; left out, all sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley.
 	Sport *string
-	// recent | upcoming; upcoming when omitted. One of: recent, upcoming. Default: "upcoming".
+	// upcoming, which is the default, for matches ahead (nearest first), or recent for those in play, finished or called off (latest first). One of: recent, upcoming. Default: "upcoming".
 	Type *string
-	// zero-based page number, a whole number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4810,11 +4829,11 @@ func (p *VenuesFixturesParams) query() url.Values {
 
 // SearchQueryParams holds the query parameters of Query (GET /v2/search). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type SearchQueryParams struct {
-	// text to search for: 2–100 characters once trimmed and free of control characters, otherwise a 400 names q as the problem. Required.
+	// what to look for, 2 to 100 characters. Required.
 	Q string
-	// limits hits to one type — team | player | league | manager | referee | series | race | fixture | venue | agency — at 20 per page; leave it out for the mixed list, also 20 per page, which holds no venues or agencies. One of: team, player, league, manager, referee, series, race, fixture, venue, agency.
+	// a single sort of hit: team, player, league, manager, referee, series, race, fixture, venue or agency. One of: team, player, league, manager, referee, series, race, fixture, venue, agency.
 	Type *string
-	// page number from 0 to 50 (defaults to 0). Default: 0.
+	// page number from 0 to 50, 0 when left out; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -4835,11 +4854,11 @@ func (p *SearchQueryParams) query() url.Values {
 
 // OddsListParams holds the query parameters of List (GET /v2/odds). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type OddsListParams struct {
-	// sport slug, as listed by /v2/sports. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
+	// a slug from /v2/sports, such as football. One of: football, tennis, basketball, ice-hockey, esports, volleyball, handball, baseball, american-football, rugby, cricket, mma, table-tennis, darts, snooker, futsal, badminton, waterpolo, cycling, motorsport, minifootball, floorball, bandy, padel, aussie-rules, beach-volley. Required.
 	Sport string
-	// date as YYYY-MM-DD; defaults to the current UTC day (the local day with tz).
+	// the day as YYYY-MM-DD, today when left out.
 	Date *string
-	// reads date as a day in your own time: give an IANA zone name (Europe/London, America/New_York), which tracks summer time, so the day the clocks change is 23 or 25 hours long, or a plain offset from -12:00 to +14:00 (+03:00, -05:00, +3, +0530; send + encoded as %2B, since a bare + arrives as a space). You get the fixtures that begin inside that local day, with start times kept in UTC, and meta reports tz plus utcFrom and utcTo, where the day begins and ends in UTC. Leave tz out and the day is a UTC one. Available since 2026-11-24.
+	// Reads the day in your own time instead of UTC. Send a zone name such as Europe/London, which follows summer time by itself, or a fixed offset between -12:00 and +14:00 (+03:00, with + sent as %2B). The times in the answer remain UTC, and meta adds tz, utcFrom and utcTo, the UTC limits of your day.
 	Tz *string
 }
 
@@ -4894,7 +4913,7 @@ type PremiumEventsParams struct {
 	Sport *string
 	// premium odds competition id.
 	Competition *int64
-	// our fixture id; returns the premium events linked to it. Ahead of the match there is usually none, and for one that has ended add `phase=ended`.
+	// fixture id of ours, to get the premium events linked to it. Ahead of a match that works mostly in football, and an event that is over needs phase=ended as well.
 	Fixture *int64
 	// prematch, inplay or ended; without it, prematch and inplay. One of: prematch, inplay, ended.
 	Phase *string
@@ -4904,7 +4923,7 @@ type PremiumEventsParams struct {
 	To *string
 	// events that changed later than this moment, exclusive (ISO 8601 with a UTC offset). Give the newest `updatedAt` you already hold. An event that ends drops out of the default list, so watch `phase=ended` for endings.
 	UpdatedSince *string
-	// name search (since 2026-12-21), 2 to 100 characters once whitespace is squeezed: matches events whose home side, away side, event name or competition name includes the text, regardless of case and accents (arsenal also finds Arsenal v Chelsea, atletico finds Atlético Madrid). It combines with any other filter, shares the same cursor, and reaches premium-only events with no `fixtureId` as well.
+	// name search, 2 to 100 characters once whitespace is squeezed: matches events whose home side, away side, event name or competition name includes the text, regardless of case and accents (arsenal also finds Arsenal v Chelsea, atletico finds Atlético Madrid). It combines with any other filter, shares the same cursor, and reaches premium-only events with no `fixtureId` as well.
 	Q *string
 	// `meta.nextCursor` of the previous page, passed back unchanged (it is opaque).
 	Cursor *string
@@ -5208,9 +5227,9 @@ func (p *PremiumAntepostParams) query() url.Values {
 
 // TrackingBallParams holds the query parameters of Ball (GET /v2/fixtures/{id}/tracking/ball). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TrackingBallParams struct {
-	// return only frames recorded after this instant (ISO-8601 with any offset; the instant itself is excluded) — meta.next from the previous page, or the at of your newest frame.
+	// only positions later than this time (ISO 8601); send meta.next or the latest at you hold.
 	Since *string
-	// frames per page, 1–5000 (5000 if omitted, enough for a whole football match). Default: 5000.
+	// positions per page, 1 to 5000. When left out 5000, which covers a whole football match. Default: 5000.
 	Limit *int64
 }
 
@@ -5230,9 +5249,9 @@ func (p *TrackingBallParams) query() url.Values {
 
 // TrackingSpotsParams holds the query parameters of Spots (GET /v2/fixtures/{id}/tracking/spots). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TrackingSpotsParams struct {
-	// return only sets after this instant (ISO-8601 with any offset; the instant itself is excluded) — meta.next from the previous page, or the at of your newest set.
+	// only sets later than this time (ISO 8601); send meta.next or the latest at you hold.
 	Since *string
-	// sets per page, 1–5000 (5000 if omitted). Default: 5000.
+	// sets per page, 1 to 5000 (5000 when left out). Default: 5000.
 	Limit *int64
 }
 
@@ -5252,9 +5271,9 @@ func (p *TrackingSpotsParams) query() url.Values {
 
 // TrackingRallyParams holds the query parameters of Rally (GET /v2/fixtures/{id}/tracking/rally). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TrackingRallyParams struct {
-	// return only events after this instant (ISO-8601 with any offset; the instant itself is excluded) — meta.next from the previous page, or the at of your newest event.
+	// only events later than this time (ISO 8601); send meta.next or the latest at you hold.
 	Since *string
-	// events per page, 1–5000 (5000 if omitted, enough for a whole match). Default: 5000.
+	// events per page, 1 to 5000. When left out 5000, more than any match has. Default: 5000.
 	Limit *int64
 }
 
@@ -5274,11 +5293,11 @@ func (p *TrackingRallyParams) query() url.Values {
 
 // TrackingEventsParams holds the query parameters of Events (GET /v2/fixtures/{id}/tracking/events). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TrackingEventsParams struct {
-	// return only this event type, written in camelCase (pass, attemptAtGoal, goal, serve, point, ballSituation, threePointer, …).
+	// a single type of event, such as pass, attemptAtGoal, serve or threePointer.
 	Type *string
-	// return only events after this instant (ISO-8601 with any offset; the instant itself is excluded).
+	// only events later than this time (ISO 8601).
 	Since *string
-	// zero-based page of the filtered list, 0–999 (defaults to 0). Default: 0.
+	// page number from 0 to 999, 0 when left out, with 1,000 events each; keep going while meta.hasNextPage is true. Default: 0.
 	Page *int64
 }
 
@@ -5301,7 +5320,7 @@ func (p *TrackingEventsParams) query() url.Values {
 
 // TrackingTimelineParams holds the query parameters of Timeline (GET /v2/fixtures/{id}/tracking/timeline). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type TrackingTimelineParams struct {
-	// only these event types, comma separated, up to 20 (matchSituation,possession or goal,card). Left out, you get every type except football's matchSituation and possession, which are returned only when listed here (since 2026-12-20).
+	// up to 20 types with commas between them, such as goal,card, to get no others. matchSituation and possession in football are only sent if they are named here.
 	Types *string
 }
 

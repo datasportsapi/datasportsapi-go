@@ -28,6 +28,14 @@ func _() {
 	_, _ = res, err
 }
 
+// key.get
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	res, err := client.Key.Get(ctx)
+	_, _ = res, err
+}
+
 // livescores.list
 func _() {
 	ctx := context.Background()

@@ -131,7 +131,7 @@ var commands = []command{
 	}},
 	{Group: "leagues", Action: "featured-fixtures", Method: "GET", Path: "/v2/leagues/{id}/featured-fixtures", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Featured fixtures", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/featured-fixtures/", Flags: []flagSpec{}},
 	{Group: "leagues", Action: "fixtures", Method: "GET", Path: "/v2/leagues/{id}/fixtures", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "page", Summary: "League fixtures", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/fixtures/", Flags: []flagSpec{
-		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+		{Name: "season", Type: "integer", Required: false, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons."},
 		{Name: "round", Type: "integer", Required: false, Enum: []string{}, Desc: "round number from 1 to 9999, taken from /v2/leagues/{id}/rounds."},
 		{Name: "slug", Type: "string", Required: false, Enum: []string{}, Desc: "slug of that round, if /rounds shows one."},
 		{Name: "prefix", Type: "string", Required: false, Enum: []string{}, Desc: "prefix of that round, if /rounds shows one."},
@@ -233,6 +233,14 @@ var commands = []command{
 	{Group: "leagues", Action: "venues", Method: "GET", Path: "/v2/leagues/{id}/venues", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Season venues", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/venues/", Flags: []flagSpec{
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
 	}},
+	{Group: "leagues", Action: "weekly-performer-rounds", Method: "GET", Path: "/v2/leagues/{id}/weekly-performers/rounds", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Weekly performer rounds", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/weekly-performer-rounds/", Flags: []flagSpec{
+		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+	}},
+	{Group: "leagues", Action: "weekly-performers", Method: "GET", Path: "/v2/leagues/{id}/weekly-performers", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Weekly performers", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/weekly-performers/", Flags: []flagSpec{
+		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+		{Name: "round", Type: "integer", Required: false, Enum: []string{}, Desc: "round number, taken from /v2/leagues/{id}/weekly-performers/rounds; left out, the current round"},
+		{Name: "slug", Type: "string", Required: false, Enum: []string{}, Desc: "slug of that round, if it has one."},
+	}},
 	{Group: "livescores", Action: "list", Method: "GET", Path: "/v2/livescores", Args: []argSpec{}, Body: false, Paged: "", Summary: "Live scores", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/livescores/list/", Flags: []flagSpec{
 		{Name: "sport", Type: "string", Required: false, Enum: []string{"football", "tennis", "basketball", "ice-hockey", "esports", "volleyball", "handball", "baseball", "american-football", "rugby", "cricket", "mma", "table-tennis", "darts", "snooker", "futsal", "badminton", "waterpolo", "cycling", "motorsport", "minifootball", "floorball", "bandy", "padel", "aussie-rules", "beach-volley"}, Desc: "sport slug from /v2/sports, such as football; left out, all sports"},
 		{Name: "finished", Type: "integer", Required: false, Enum: []string{}, Desc: "minutes, 1 to 30: adds the matches that ended within that time."},
@@ -241,7 +249,7 @@ var commands = []command{
 		{Name: "sport", Type: "string", Required: false, Enum: []string{"football", "tennis", "basketball", "ice-hockey", "esports", "volleyball", "handball", "baseball", "american-football", "rugby", "cricket", "mma", "table-tennis", "darts", "snooker", "futsal", "badminton", "waterpolo", "cycling", "motorsport", "minifootball", "floorball", "bandy", "padel", "aussie-rules", "beach-volley"}, Desc: "only moments of this sport, such as football; left out, all sports"},
 		{Name: "since", Type: "string", Required: false, Enum: []string{}, Desc: "ISO 8601 time: only later moments."},
 		{Name: "before", Type: "string", Required: false, Enum: []string{}, Desc: "ISO 8601 time: only earlier moments."},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "number of moments, 1 to 100 (30 when left out)"},
+		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "number of moments, 1 to 100 (30 when left out)."},
 	}},
 	{Group: "managers", Action: "fixtures", Method: "GET", Path: "/v2/managers/{id}/fixtures", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "page", Summary: "Manager fixtures", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/people/managers-fixtures/", Flags: []flagSpec{
 		{Name: "type", Type: "string", Required: false, Enum: []string{"recent", "upcoming"}, Desc: "upcoming, which is the default, for matches ahead (nearest first), or recent for those in play, finished or called off (latest first)"},
@@ -297,79 +305,6 @@ var commands = []command{
 	}},
 	{Group: "players", Action: "transfers", Method: "GET", Path: "/v2/players/{id}/transfers", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Player transfers", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/players/transfers/", Flags: []flagSpec{}},
 	{Group: "players", Action: "videos", Method: "GET", Path: "/v2/players/{id}/videos", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Player videos", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/players/videos/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "antepost", Method: "GET", Path: "/v2/premium-odds/racing/antepost", Args: []argSpec{{Name: "sport", In: "query", Type: "string", Enum: []string{"horse-racing", "greyhound-racing", "trotting"}}}, Body: false, Paged: "", Summary: "Ante-post races", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/antepost/", Flags: []flagSpec{
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "competition", Method: "GET", Path: "/v2/premium-odds/competitions/{id}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Premium competition", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/competition/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "competitions", Method: "GET", Path: "/v2/premium-odds/competitions", Args: []argSpec{{Name: "sport", In: "query", Type: "string", Enum: []string{}}}, Body: false, Paged: "", Summary: "Premium competitions", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/competitions/", Flags: []flagSpec{
-		{Name: "region", Type: "string", Required: false, Enum: []string{}, Desc: "value of the `region` field; none is filled at present, so whatever you send here gives back an empty list"},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "event", Method: "GET", Path: "/v2/premium-odds/events/{id}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Premium event", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/event/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "event-history", Method: "GET", Path: "/v2/premium-odds/events/{id}/history", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Price history", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/event-history/", Flags: []flagSpec{
-		{Name: "market", Type: "integer", Required: false, Enum: []string{}, Desc: "restrict to one market id"},
-		{Name: "selection", Type: "integer", Required: false, Enum: []string{}, Desc: "restrict to one selection id"},
-		{Name: "since", Type: "string", Required: false, Enum: []string{}, Desc: "only changes after this moment (ISO 8601)"},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 1000 (default 200)"},
-	}},
-	{Group: "premium", Action: "event-market", Method: "GET", Path: "/v2/premium-odds/events/{id}/markets/{marketId}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}, {Name: "marketId", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Event market", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/event-market/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "event-markets", Method: "GET", Path: "/v2/premium-odds/events/{id}/markets", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Event markets", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/event-markets/", Flags: []flagSpec{
-		{Name: "phase", Type: "string", Required: false, Enum: []string{"prematch", "inplay"}, Desc: "prematch or inplay"},
-		{Name: "group", Type: "string", Required: false, Enum: []string{}, Desc: "value of a market's `group` field; no market has one at present, so whatever you send leaves the list empty."},
-		{Name: "type", Type: "integer", Required: false, Enum: []string{}, Desc: "market type id from /v2/premium-odds/market-types"},
-	}},
-	{Group: "premium", Action: "event-result", Method: "GET", Path: "/v2/premium-odds/events/{id}/result", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Event result", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/event-result/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "events", Method: "GET", Path: "/v2/premium-odds/events", Args: []argSpec{}, Body: false, Paged: "", Summary: "Premium events", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/events/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: false, Enum: []string{}, Desc: "premium odds sport slug, as listed by /v2/premium-odds/sports"},
-		{Name: "competition", Type: "integer", Required: false, Enum: []string{}, Desc: "premium odds competition id"},
-		{Name: "fixture", Type: "integer", Required: false, Enum: []string{}, Desc: "fixture id of ours, to get the premium events linked to it."},
-		{Name: "phase", Type: "string", Required: false, Enum: []string{"prematch", "inplay", "ended"}, Desc: "prematch, inplay or ended; without it, prematch and inplay"},
-		{Name: "from", Type: "string", Required: false, Enum: []string{}, Desc: "earliest start time, inclusive (ISO 8601 with a UTC offset); without it, no lower bound"},
-		{Name: "to", Type: "string", Required: false, Enum: []string{}, Desc: "start time must be before this moment, exclusive (ISO 8601 with a UTC offset); without it, no upper bound"},
-		{Name: "updatedSince", Type: "string", Required: false, Enum: []string{}, Desc: "events that changed later than this moment, exclusive (ISO 8601 with a UTC offset)."},
-		{Name: "q", Type: "string", Required: false, Enum: []string{}, Desc: "name search, 2 to 100 characters once whitespace is squeezed: matches events whose home side, away side, event name or competition name includes the text, regardless of case and accents (arsenal also "},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "fixture-markets", Method: "GET", Path: "/v2/premium-odds/fixtures/{id}/markets", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Fixture premium markets", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/fixture-markets/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "live-events", Method: "GET", Path: "/v2/premium-odds/events/live", Args: []argSpec{}, Body: false, Paged: "", Summary: "Live premium events", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/live-events/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: false, Enum: []string{}, Desc: "premium odds sport slug, as listed by /v2/premium-odds/sports"},
-	}},
-	{Group: "premium", Action: "market-types", Method: "GET", Path: "/v2/premium-odds/market-types", Args: []argSpec{{Name: "sport", In: "query", Type: "string", Enum: []string{}}}, Body: false, Paged: "", Summary: "Market types", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/market-types/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "next-races", Method: "GET", Path: "/v2/premium-odds/racing/races/next", Args: []argSpec{}, Body: false, Paged: "", Summary: "Next races", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/next-races/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: false, Enum: []string{"horse-racing", "greyhound-racing", "trotting"}, Desc: "horse-racing, greyhound-racing or trotting"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "number of races, 1 to 50 (default 10)"},
-	}},
-	{Group: "premium", Action: "outright", Method: "GET", Path: "/v2/premium-odds/outrights/{id}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Premium outright", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/outright/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "outrights", Method: "GET", Path: "/v2/premium-odds/outrights", Args: []argSpec{}, Body: false, Paged: "", Summary: "Premium outrights", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/outrights/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: false, Enum: []string{}, Desc: "premium odds sport slug, as listed by /v2/premium-odds/sports"},
-		{Name: "competition", Type: "integer", Required: false, Enum: []string{}, Desc: "premium odds competition id"},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "race", Method: "GET", Path: "/v2/premium-odds/racing/races/{id}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Race card", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/race/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "race-result", Method: "GET", Path: "/v2/premium-odds/racing/races/{id}/result", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Race result", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/race-result/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "race-results", Method: "GET", Path: "/v2/premium-odds/racing/results", Args: []argSpec{}, Body: false, Paged: "", Summary: "Race results", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/race-results/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: true, Enum: []string{"horse-racing", "greyhound-racing", "trotting"}, Desc: "horse-racing, greyhound-racing or trotting"},
-		{Name: "date", Type: "string", Required: true, Enum: []string{}, Desc: "UTC day, YYYY-MM-DD"},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "racing-meeting", Method: "GET", Path: "/v2/premium-odds/racing/meetings/{id}", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Racing meeting", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/racing-meeting/", Flags: []flagSpec{}},
-	{Group: "premium", Action: "racing-meetings", Method: "GET", Path: "/v2/premium-odds/racing/meetings", Args: []argSpec{}, Body: false, Paged: "", Summary: "Racing meetings", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/racing-meetings/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: true, Enum: []string{"horse-racing", "greyhound-racing", "trotting"}, Desc: "horse-racing, greyhound-racing or trotting"},
-		{Name: "date", Type: "string", Required: true, Enum: []string{}, Desc: "UTC day, YYYY-MM-DD"},
-		{Name: "region", Type: "string", Required: false, Enum: []string{}, Desc: "region name in the source's spelling"},
-	}},
-	{Group: "premium", Action: "results", Method: "GET", Path: "/v2/premium-odds/results", Args: []argSpec{{Name: "date", In: "query", Type: "string", Enum: []string{}}}, Body: false, Paged: "", Summary: "Premium results", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/results/", Flags: []flagSpec{
-		{Name: "sport", Type: "string", Required: false, Enum: []string{}, Desc: "premium odds sport slug, as listed by /v2/premium-odds/sports"},
-		{Name: "cursor", Type: "string", Required: false, Enum: []string{}, Desc: "`meta.nextCursor` of the previous page, passed back unchanged (it is opaque)"},
-		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "rows per page, 1 to 200 (default 50)"},
-	}},
-	{Group: "premium", Action: "sports", Method: "GET", Path: "/v2/premium-odds/sports", Args: []argSpec{}, Body: false, Paged: "", Summary: "Premium sports", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/premium/sports/", Flags: []flagSpec{}},
 	{Group: "races", Action: "calendar", Method: "GET", Path: "/v2/races/calendar", Args: []argSpec{}, Body: false, Paged: "", Summary: "Race calendar", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/races/calendar/", Flags: []flagSpec{
 		{Name: "month", Type: "string", Required: true, Enum: []string{}, Desc: "the month as YYYY-MM"},
 		{Name: "sport", Type: "string", Required: true, Enum: []string{"motorsport", "cycling"}, Desc: "motorsport or cycling"},

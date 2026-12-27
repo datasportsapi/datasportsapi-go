@@ -16,7 +16,7 @@ type Fixture struct {
 	Status Status `json:"status"`
 	// Kick-off time. Holds the scheduled start until the source logs the actual kick-off, which then takes its place (the live feed delivers it a few minutes after play begins). A planned time the source still has ahead of now, while its own clock already runs the first period, gives way to the moment that period began, during the match and after it. Identical across all endpoints and WebSocket deltas. Matches from before 1970 have one too (they read null until 2026-11-23).
 	StartTime *string `json:"startTime"`
-	// The final whistle, for a match the source followed live; null when it did not. Never read it to find out whether a match is over: `status` says that. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). Cricket matches take the end as the source records it. In padel the value comes solely from our live watch, since the source stamps its changes in hourly batches; without that watch it stays null. Padel, basketball and ice hockey also read null when the computed end would lie closer to startTime than durations.totalSeconds, the playing time the source reports. Two more cases are null. One is, in football, a match the source never moved into a half: the source shuts it 150 minutes after the start, or once somebody enters the result, and that is no final whistle. The other is, in any sport played to a fixed time, a match whose result came in only minutes after it was put in play. `updatedAt` keeps the moment of the closing or of the entry in both. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence.
+	// The final whistle, for a match the source followed live; null when it did not. Never read it to find out whether a match is over: `status` says that. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). In cricket it is null when somebody filed the result afterwards and nobody followed the match live, and also when the source’s last change is too far from the start for the format; the innings tell us how far is plausible, and a match over several days has to end within a day’s play. In padel the value comes solely from our live watch, since the source stamps its changes in hourly batches; without that watch it stays null. Padel, basketball and ice hockey also read null when the computed end would lie closer to startTime than durations.totalSeconds, the playing time the source reports. Two more cases are null. One is, in football, a match the source never moved into a half: the source shuts it 150 minutes after the start, or once somebody enters the result, and that is no final whistle. The other is, in any sport played to a fixed time, a match whose result came in only minutes after it was put in play. `updatedAt` keeps the moment of the closing or of the entry in both. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence.
 	EndTime *string `json:"endTime"`
 	// The last moment the result moved. Counted: the score (`current` and `periods` of homeScore / awayScore), the status (type or code), the winner and the result note. So a goal, a new period, the final, a postponement and any later correction count, however late, and so does a game, leg or point decided inside a set (period scores of the set sports) or a Counter-Strike round. Kills in Dota 2 and League of Legends are the exception, because their periods tally kills; a finished game still moves it through `current`. Re-reading a match without those fields changing leaves it alone. A fixture first seen already settled (finished, postponed, …) takes the time of the source’s last change to our copy, or its end if that came after. It lives apart from endTime: a match that was closed or given a result with no final whistle has a time here while endTime is null, and it does not move when an endTime is filled in or taken away later. Age does not erase it. Null for a match that has not started and never changed status, and for a settled one that carries no date at the source. GET /v2/fixtures/changed lists what moved since an instant.
 	UpdatedAt *string `json:"updatedAt"`
@@ -62,7 +62,7 @@ type Fixture struct {
 	HomeScore ScoreSide `json:"homeScore"`
 	// Score of the away team.
 	AwayScore ScoreSide `json:"awayScore"`
-	// Stays null until status.type is finished, and also when a fight ends as a no contest (`fightResult.method` noContest). When penalties decide the match, this is always the shoot-out winner regardless of the source (which, on a second leg, reports the team that won the 90 minutes). If the source omits the winner, or declares a draw in a sport where draws are impossible (finishes in regular time or overtime; cricket excluded), we derive it from the score.
+	// Empty (null) until status.type is finished. It also stays null for a fight declared a no contest (`fightResult.method` noContest). After a bout that is over, it may read null for as long as 75 minutes if the two corners were swapped and the winner is not certain yet. A match decided on penalties names the side that won the shoot-out, whatever the source reports, and so does a second leg. Some friendlies and invitation cups hold a shoot-out for show, though one team has won already; that changes nothing, and a one-off match lost 2-3 stays `away` even if the home side takes the shoot-out 5-4. Where a result was awarded later (`awarded`), the awarded score decides. When the source gives no winner, or declares a draw in a sport where draws are impossible (finishes in regular time or overtime; cricket excluded), we derive it from the score.
 	Winner *Winner `json:"winner"`
 	// Where the match is played, if known (frequently null in lower divisions). Populated on /fixtures/{id}, and in date lists when the source provides it. Round, team, player and live lists never include a venue, so a null there means "omitted" rather than "unknown" — fetch /fixtures/{id} to get it.
 	Venue *Venue `json:"venue"`
@@ -106,7 +106,7 @@ type Fixture struct {
 	Surface *Surface `json:"surface"`
 	// Tennis: singles or doubles, or team for a tie between two nations made of several rubbers (a client that only knows singles and doubles should treat an unknown value as neither). Present on every fixture endpoint, in lists and in WebSocket snapshots; null when the source specifies neither. Table tennis has doubles when each side is a pair, and null otherwise. Null in every other sport.
 	Discipline *MatchDiscipline `json:"discipline"`
-	// Cricket: the toss result, after it has taken place. Present on /fixtures/{id}; null in other sports.
+	// Cricket: how the toss went, after it has taken place. You find it on /fixtures/{id}, for a match in play also on /livescores and in WebSocket snapshots, and on a fixture list whenever we already hold the detail of that match. Null in other sports.
 	Toss *CricketToss `json:"toss"`
 	// Cricket: the on-field umpires, named as the source writes them (frequently with a country code, e.g. "Asif Yaqoob (PAK)"). Null when none are listed and in other sports.
 	Umpires []string `json:"umpires"`
@@ -349,7 +349,7 @@ type Clock struct {
 	OvertimeLengthSeconds *float64 `json:"overtimeLengthSeconds"`
 	// How many regulation periods the match has (in combat sports, the scheduled rounds).
 	PeriodCount *int64 `json:"periodCount"`
-	// End time of the latest completed period. During a break (half-time, between periods) this marks when the break started, so the break has lasted now − lastPeriodEndedAt. Used with football-style running clocks. Bandy (2×45), rugby, ice hockey and handball get it too: their source moves the period start to the start of the break and never reports a period end, so here it is the moment the break began, and it goes back to null when play restarts. null if the source sends nothing (before the first break, in other sports, or for some older data).
+	// End time of the latest completed period. During a break (half-time, between periods) this marks when the break started, so the break has lasted now − lastPeriodEndedAt. Used with football-style running clocks. Bandy (2×45), rugby, ice hockey and handball get it too: their source moves the period start to the start of the break and never reports a period end, so here it is the moment the break began, and it goes back to null when play restarts. null if the source sends nothing (before the first break, in other sports, or for some older data). It is null too if, with a period under way, the end the source reports lies behind `periodStartedAt`; the length of a break, periodStartedAt − lastPeriodEndedAt, can then never come out negative.
 	LastPeriodEndedAt *string `json:"lastPeriodEndedAt"`
 }
 
@@ -371,7 +371,7 @@ type FightState struct {
 	Side *Side `json:"side"`
 }
 
-// The match official (for cricket, the match referee) and the career totals the source records for them. For a per-match rate, divide a total by `games`.
+// The match official (for cricket, the match referee) and the career totals the source records for them. For a per-match rate, divide a total by `games`. They were read together with the fixture and then stay with it, so on a finished match they may trail `/v2/referees/{id}`, where the latest are.
 type Referee struct {
 	// The referee’s DataSportsAPI id.
 	ID int64 `json:"id"`
@@ -497,32 +497,54 @@ type FixturePatch struct {
 	PlayerOfTheMatch *PlayerRef `json:"playerOfTheMatch,omitempty"`
 	// The whole venue object, when it changed.
 	Venue *Venue `json:"venue,omitempty"`
-	// Ranking of the home side as listed with the fixture, when it changed.
+	// Ranking of the home side as listed with the fixture, when it changed. It is also sent beside `home`, when the sides of the match change.
 	HomeRanking *int64 `json:"homeRanking,omitempty"`
-	// Ranking of the away side as listed with the fixture, when it changed.
+	// Ranking of the away side as listed with the fixture, when it changed. It is also sent beside `home`, when the sides of the match change.
 	AwayRanking *int64 `json:"awayRanking,omitempty"`
 	// The whole referee object, when he is appointed or replaced or when his match and card counts move.
 	Referee *Referee `json:"referee,omitempty"`
-	// The whole manager object of the home side, when it changed.
+	// The whole manager object of the home side, when it changed. It is also sent beside `home`, when the sides of the match change.
 	HomeManager *ManagerRef `json:"homeManager,omitempty"`
-	// The whole manager object of the away side, when it changed.
+	// The whole manager object of the away side, when it changed. It is also sent beside `home`, when the sides of the match change.
 	AwayManager *ManagerRef `json:"awayManager,omitempty"`
 	// Tennis: the whole surface object, when it changed.
 	Surface *Surface `json:"surface,omitempty"`
-	// Cricket: the whole toss object, sent after the toss.
+	// Cricket: the whole toss object, sent after the toss. It is also sent beside `home`, when the sides of the match change.
 	Toss *CricketToss `json:"toss,omitempty"`
 	// Cricket: all umpires on the field, when one of them changed.
 	Umpires []string `json:"umpires,omitempty"`
 	// Cricket: the third umpire at the screen, when named or replaced.
 	TvUmpire *string `json:"tvUmpire,omitempty"`
-	// In a second leg, who goes through, as soon as the source says so or the score settles it.
+	// In a second leg, who goes through, as soon as the source says so or the score settles it. It is also sent beside `home`, when the sides of the match change.
 	AggregateWinner *Side `json:"aggregateWinner,omitempty"`
 	// The crowd, when the source has a figure; often that is after the finish.
 	Attendance *int64 `json:"attendance,omitempty"`
-	// Basketball: the whole bonus object, when a read of the running game finds a change. Null once the game is not in play any more.
+	// Basketball: the whole bonus object, when a read of the running game finds a change. Null once the game is not in play any more. It is also sent beside `home`, when the sides of the match change.
 	Bonus *BasketballBonus `json:"bonus,omitempty"`
 	// Whether the result was awarded instead of played (Fixture.awarded), when that changed in either direction.
 	Awarded *bool `json:"awarded,omitempty"`
+	// Sent when the sides of the match change: they swapped places, a team or fighter was replaced, or an open slot got its team. `home` and `away` arrive together and complete, and the same patch holds everything else that is tied to a side (both scores, winner, server, records, members and so on) as it is for the new sides. The usual deep merge therefore does the whole job. In cricket no innings is ever taken away by a delta: if a side has fewer innings now than in your copy, you get the entire match, as a snapshot on fixture:{id} and as a `fixture` frame instead of the delta on the list channels; after a webhook, call GET /v2/fixtures/{id}. No `home` in the patch means that the sides have not changed.
+	Home *TeamRef `json:"home,omitempty"`
+	// The other side. It never comes without `home`.
+	Away *TeamRef `json:"away,omitempty"`
+	// Beside `home`: what the slot is called while its side is open.
+	HomePlaceholder *string `json:"homePlaceholder,omitempty"`
+	// Beside `home`: the same for the away slot.
+	AwayPlaceholder *string `json:"awayPlaceholder,omitempty"`
+	// Beside `home`: wins and losses of the new home side.
+	HomeRecord *SeasonRecord `json:"homeRecord,omitempty"`
+	// Beside `home`: wins and losses of the new away side.
+	AwayRecord *SeasonRecord `json:"awayRecord,omitempty"`
+	// Beside `home`: how the home side is seeded.
+	HomeSeed *string `json:"homeSeed,omitempty"`
+	// Beside `home`: how the away side is seeded.
+	AwaySeed *string `json:"awaySeed,omitempty"`
+	// Beside `home`: where the home fighter ranks in the division today.
+	HomeCurrentRanking *int64 `json:"homeCurrentRanking,omitempty"`
+	// Beside `home`: where the away fighter ranks in the division today.
+	AwayCurrentRanking *int64 `json:"awayCurrentRanking,omitempty"`
+	// Beside `home`: the format of the match, because its gameAdvantage belongs to one side.
+	MatchFormat *MatchFormat `json:"matchFormat,omitempty"`
 }
 
 // Status fields that were modified. A status change always repeats type, phase and finish, plus period when it is known. It includes reason whenever the source provides one; when a later status code leaves the old reason behind, reason arrives as null.
@@ -1272,7 +1294,7 @@ type Incident struct {
 	AddedMinute *int64 `json:"addedMinute"`
 	// Game clock in seconds, if the source supplies it — present on all rows in ice hockey, basketball, handball and rugby, but only on period rows in football. Unit: seconds.
 	Second *int64 `json:"second"`
-	// Period in which the event took place. On an ended period row it is the period that just ended (ET → extra2, PEN → penalties, FT → period2 in football and period4 in basketball); on the live period row it is the period now under way. On other rows it is the period bounded by the surrounding period rows, or the source’s own value when supplied; shoot-out kicks use penalties. A card shown to the bench takes the period its `benchMinute` falls in. Null only if it cannot be determined (no period row yet and the period length for the sport is unknown).
+	// Period in which the event took place. On an ended period row it is the period that just ended (ET → extra2, PEN → penalties, FT → period2 in football and period4 in basketball); on the live period row it is the period now under way. Extra time has a single row, extra2, which is already used while its first half is being played. On other rows it is the period bounded by the surrounding period rows, or the source’s own value when supplied; shoot-out kicks use penalties. A card shown to the bench takes the period its `benchMinute` falls in. Null only if it cannot be determined (no period row yet and the period length for the sport is unknown).
 	Period *PeriodKey `json:"period"`
 	// Main player involved: the scorer, the booked or penalised player, the subject of a VAR check, or the shoot-out taker.
 	Player *PlayerRef `json:"player"`
@@ -1310,11 +1332,11 @@ type Incident struct {
 	HomeScore *float64 `json:"homeScore"`
 	// Away score immediately after the event (sets won, on period rows in set sports).
 	AwayScore *float64 `json:"awayScore"`
-	// On period rows: the label a scoreboard would show ("HT", "FT", "Q4", "3rd period", "Overtime", "PEN"). For display only.
+	// On period rows: the label a scoreboard would show ("HT", "FT", "Q4", "3rd Period", "Overtime", "PEN"). For display only.
 	Text *string `json:"text"`
 	// For a card, why it was shown ("Foul", "Violent conduct"); for a suspension, the offence ("Holding"); for a missed penalty, how it was missed ("Goalkeeper save", "Off target").
 	Reason *string `json:"reason"`
-	// Only ever true on a period row: the source’s marker for the period still in progress, labelled as the source labels it ("1st half", "2nd quarter"), its `minute` set to where that period is due to end and its scores showing the match so far. Once the period finishes, the row of its end takes its place. False on all other rows. Volleyball, table tennis, badminton and the other rally sports never get a live set row; their set rows hold sets won.
+	// Only ever true on a period row: the source’s marker for the period still in progress, labelled as the source labels it ("First half", "2nd quarter"), its `minute` set to where that period is due to end and its scores showing the match so far. Once the period finishes, the row of its end takes its place. False on all other rows. Volleyball, table tennis, badminton and the other rally sports never get a live set row; their set rows hold sets won.
 	Live bool `json:"live"`
 	// For a card: true if it was later withdrawn.
 	Rescinded *bool `json:"rescinded"`
@@ -2052,7 +2074,7 @@ type MatchFormat struct {
 	BestOfGames *int64 `json:"bestOfGames"`
 	// Esports: the side that begins the series already a game (map) up, for instance the upper-bracket finalist in a double-elimination grand final. That game is counted in ScoreSide.current but not in `periods`, so a 3-0 best-of-5 grand final lists two played maps. Null when no side starts ahead, outside esports, and on some older fixtures.
 	GameAdvantage *Side `json:"gameAdvantage"`
-	// MMA: how many rounds the bout is booked for (three, or five for headline and championship bouts; a boxing bout that the source files under MMA can run to 12), as the source states it for that bout, and it stays after the bout has ended. Null when the source gives none, in other sports, and on some older fixtures.
+	// MMA: how many rounds the bout is booked for (three, or five for headline and championship bouts; a boxing bout that the source files under MMA can run to 12), as the source states it for that bout, and it stays after the bout has ended. Null when the source gives none, or a number below the rounds that were actually fought, in other sports, and on some older fixtures.
 	ScheduledRounds *int64 `json:"scheduledRounds"`
 	// Esports: the meaning of the ScoreSide.periods entries here: gamesWon (1 or 0 for each game) or inGame (Counter-Strike rounds per map; kills per game in Dota 2 and League of Legends). It follows the source's coverage of the match, so a Dota 2 group stage can be gamesWon while its playoffs are inGame. Null for darts, where the source is silent, and on some older fixtures.
 	PeriodScores *EsportsPeriodScores `json:"periodScores"`
@@ -2596,7 +2618,7 @@ type StandingsRow struct {
 	Played *int64 `json:"played"`
 	// Total wins, including those in overtime.
 	Wins *int64 `json:"wins"`
-	// Drawn games — filled in American football, cricket, football, futsal, handball, rugby, water polo and the other sports whose tables keep a draw column, and in darts and snooker. Where a table has no such column (baseball, basketball, volleyball, most ice hockey and esports tables, …) the value is null: the column does not exist, which is not the same as no draws yet. In any sport whose season tables count draws the source's figure is served (for instance an esports group stage that scores a 1–1 series as a draw, or NCAA ice hockey ties). If the source sends no draw column we derive it: whatever is left of the games played after wins, losses, overtime results and shoot-out results are taken off (so 0 where a shoot-out decides every level game).
+	// Drawn games — filled in American football, cricket, football, futsal, handball, rugby, water polo and the other sports whose tables keep a draw column, and in darts and snooker. Where a table has no such column (baseball, basketball, volleyball, most ice hockey and esports tables, …) the value is null: the column does not exist, which is not the same as no draws yet. In any sport whose season tables count draws the source's figure is served (for instance an esports group stage that scores a 1–1 series as a draw, or NCAA ice hockey ties). If the source sends no draw column we derive it: whatever is left of the games played after wins, losses, overtime results and shoot-out results are taken off (so 0 where a shoot-out decides every level game). If the table of a later round includes games from an earlier one, that remainder would not be draws, and the value is null.
 	Draws *int64 `json:"draws"`
 	// Total losses, overtime and shoot-out defeats included, so wins + draws + losses = played. In tables where the source counts regulation losses only and keeps the overtime ones apart (the NHL seasons 2013/14 to 2020/21), we add the two together.
 	Losses *int64 `json:"losses"`
@@ -2793,7 +2815,7 @@ type SearchFixture struct {
 
 // One leaderboard for a season.
 type TopPlayersCategory struct {
-	// Which leaderboard this is — for example football: goals, averageRating, expectedGoals; basketball: rebounds, points; ice hockey: savePercentage, points. It equals `statistic`, except for football’s `mostConceded` / `leastConceded`, which rank goalkeepers by goals conceded with the most / fewest first. For American football, the `defensiveTotalTackles` board ranks solo tackles only; all tackles are `defensiveCombineTackles`.
+	// Which leaderboard this is — for example football: goals, averageRating, expectedGoals; basketball: rebounds, points; ice hockey: savePercentage, points. It equals `statistic`, except for football’s `mostConceded` / `leastConceded`, which rank goalkeepers by goals conceded with the most / fewest first. For American football, the `defensiveTotalTackles` board ranks solo tackles only, and by the average per appearance, which makes it the single board of the sport that does not follow its own value; all tackles are `defensiveCombineTackles`.
 	Category string `json:"category"`
 	// The `statistics` key this leaderboard is built on; each entry’s `value` holds it as a season total. The ordering is our data source’s: counting statistics are generally ranked PER APPEARANCE (value ÷ appearances, so 104 NBA points in 3 games sits above 115 in 4), while ratings and shares rank by the value itself. Treat list position, not `value`, as the rank.
 	Statistic string           `json:"statistic"`
@@ -2941,6 +2963,8 @@ type SeasonInfo struct {
 	PrizeMoney *Money `json:"prizeMoney"`
 	// Esports only: the grade the source gives the tournament, as a lowercase letter ("s" is the top tier, followed by "a", "b", "c" …); null in other sports and for ungraded tournaments.
 	Tier *string `json:"tier"`
+	// Who won the season, for esports tournaments whose winner the source names (FURIA for a PGL Major). We check it against the final in /v2/leagues/{id}/cup-trees and only pass it on when both agree. Null, then, if they disagree, if the season has no bracket or its final is still open, and if the source names nobody. A season we stored before this field existed also reads null until our next read of it.
+	TitleHolder *TeamRef `json:"titleHolder"`
 }
 
 // A league in which the player has recorded statistics, together with the relevant seasons.
@@ -2996,7 +3020,7 @@ type PlayerFixture struct {
 	Status Status `json:"status"`
 	// When the match starts: initially the planned time, swapped for the actual kick-off once our data source logs it (its live feed delivers this a few minutes after the start). Should the source keep a planned time that is still to come while its clock has the first period going, the start of that period is served instead, live and once the match is over. Every endpoint and every WebSocket delta carries the same value.
 	StartTime *string `json:"startTime"`
-	// Same as on Fixture: the final whistle, or null for a match without live coverage at the source, so read `status` to see whether a match is over. It comes from our own live record of the finish, else from the source’s last change when that sits within a believable match length after the start (cricket: the source’s own record); padel only from our own record, and in padel, basketball and ice hockey null when the end would come sooner than durations.totalSeconds after startTime. Also null for a football match that never entered a half at the source, and, in sports played to a fixed time, for a result that was filed only minutes after play began; `updatedAt` still has that moment. Null for any fixture not finished and whenever the end is uncertain.
+	// Same as on Fixture: the final whistle, or null for a match without live coverage at the source, so read `status` to see whether a match is over. It comes from our own live record of the finish, else from the source’s last change when that sits within a believable match length after the start (in cricket judged by the format, and null for a result filed only after the match); padel only from our own record, and in padel, basketball and ice hockey null when the end would come sooner than durations.totalSeconds after startTime. Also null for a football match that never entered a half at the source, and, in sports played to a fixed time, for a result that was filed only minutes after play began; `updatedAt` still has that moment. Null for any fixture not finished and whenever the end is uncertain.
 	EndTime *string `json:"endTime"`
 	// The last moment the result moved, under the same rules as on Fixture: it does not depend on endTime and stays however old the match is. Null for a match not started whose status never changed; also null if a result came without any date.
 	UpdatedAt *string `json:"updatedAt"`
@@ -3042,7 +3066,7 @@ type PlayerFixture struct {
 	HomeScore ScoreSide `json:"homeScore"`
 	// The away side’s score.
 	AwayScore ScoreSide `json:"awayScore"`
-	// Remains null until status.type is finished, and stays null for a fight declared a no contest (`fightResult.method` noContest). If a match was settled on penalties, this is always the shoot-out winner, regardless of our data source (which, on a second leg, names whoever won the 90 minutes). When the source omits a winner, or reports a draw in a sport where draws are impossible, we derive it from the score (matches ending in regular time or overtime; cricket excluded).
+	// Has no value before status.type reads finished, nor ever after a no contest (`fightResult.method` noContest). After a bout that is over, it may read null for as long as 75 minutes if the two corners were swapped and the winner is not certain yet. On penalties it names whoever won the shoot-out, second legs included. Some friendlies and invitation cups hold a shoot-out for show, though one team has won already; that changes nothing, and a one-off match lost 2-3 stays `away` even if the home side takes the shoot-out 5-4. Where a result was awarded later (`awarded`), the awarded score decides. If the source gives no winner, or a draw where the sport has none, the score decides (finishes in regular time or overtime; not in cricket).
 	Winner *Winner `json:"winner"`
 	// Where the match is played, if known (lower tiers often have none). Populated on /fixtures/{id} and, when our data source provides it, in date lists. Round, team, player and live lists never include a venue, so null there means "not included" rather than "unknown"; fetch /fixtures/{id} to get it.
 	Venue *Venue `json:"venue"`
@@ -3086,7 +3110,7 @@ type PlayerFixture struct {
 	Surface *Surface `json:"surface"`
 	// Tennis: singles or doubles, or team for a tie between two nations made of several rubbers (a client that only knows singles and doubles should treat an unknown value as neither). Present on every fixture endpoint, in lists and in WebSocket snapshots; null when the source specifies neither. Table tennis has doubles when each side is a pair, and null otherwise. Null in every other sport.
 	Discipline *MatchDiscipline `json:"discipline"`
-	// Cricket only: the toss result, once it has taken place. Populated on /fixtures/{id}; null for every other sport.
+	// Cricket only: how the toss went. It is on /fixtures/{id}, on /livescores and in WebSocket snapshots while the match is in play, and on fixture lists for matches whose own detail we hold; null for every other sport.
 	Toss *CricketToss `json:"toss"`
 	// Cricket only: the on-field umpires in our data source’s wording (frequently with a country code, e.g. "Asif Yaqoob (PAK)"); null if none are listed, and for every other sport.
 	Umpires []string `json:"umpires"`
@@ -3597,7 +3621,7 @@ type PlayByPlayEntry struct {
 	PeriodSecondsLeft *int64 `json:"periodSecondsLeft"`
 	// UTC time the action was logged, where our data source timestamps it (basketball, and baseball apart from lineup changes); null elsewhere.
 	At *string `json:"at"`
-	// The English commentary text, verbatim from our data source.
+	// The English commentary text, verbatim from our data source. A line that we cannot show comes as an empty string and keeps its position in the list.
 	Text string `json:"text"`
 	// The player the line concerns — the shooter, scorer, booked or fouling player, rebounder, and so on. For an ice hockey suspension this is the player who was penalised.
 	Player *PlayerRef `json:"player"`
@@ -3715,7 +3739,7 @@ type PlayByPlayDrive struct {
 type PlayByPlayNotableAction struct {
 	// Which kind of action it was.
 	Type BaseballNotableAction `json:"type"`
-	// The source’s own English sentence for it ("Brice Turang steals second.").
+	// The source’s own English sentence for it ("Brice Turang steals second."). A line that we cannot show comes as an empty string and keeps its position in the list.
 	Text string `json:"text"`
 	// Who the action concerns: on a steal the runner, on a lineup change the player coming in. Null if the source names nobody from the entry list.
 	Player *PlayerRef `json:"player"`
@@ -4363,6 +4387,54 @@ type TeamOfTheWeekPlayer struct {
 	FixtureID *int64 `json:"fixtureId"`
 }
 
+// Who stood out in one round of a league season, statistic by statistic.
+type WeeklyPerformers struct {
+	// Which round the lists belong to.
+	Round WeeklyPerformerRound `json:"round"`
+	// The lists, each for one statistic. One without any player so far is missing here.
+	Categories []WeeklyPerformerCategory `json:"categories"`
+}
+
+// A round for which weekly performers exist.
+type WeeklyPerformerRound struct {
+	// Number of the round, shared with /v2/leagues/{id}/rounds; it is the value to send as `round` to /v2/leagues/{id}/weekly-performers.
+	Number int64 `json:"number"`
+	// What the round is called, if it has a name. A week that only has a number gives null.
+	Name *string `json:"name"`
+	// Separates rounds that share a number. If it has a value, send it along with `round`.
+	Slug *string `json:"slug"`
+	// When the first match of the round begins.
+	StartTime *string `json:"startTime"`
+	// `true` on the round that is returned if your request names no round.
+	Current bool `json:"current"`
+}
+
+// One statistic of a round and the players who led it.
+type WeeklyPerformerCategory struct {
+	// Which statistic it is.
+	Category WeeklyPerformerCategoryName `json:"category"`
+	// Up to 10 players, sorted from the best down.
+	Performers []WeeklyPerformer `json:"performers"`
+}
+
+// A player in a weekly performers list, with the match that put them there.
+type WeeklyPerformer struct {
+	// Who it is: the short player reference used across the API.
+	Player PlayerRef `json:"player"`
+	// The side the player was on in that match.
+	Team *TeamRef `json:"team"`
+	// The side they faced.
+	Opponent *TeamRef `json:"opponent"`
+	// Where the player plays, as the code of the sport.
+	Position *Position `json:"position"`
+	// What the player reached in this statistic, in that match alone.
+	Value float64 `json:"value"`
+	// The numbers that explain `value`. The keys are those of the player statistics on /v2/fixtures/{id}/lineups: passingCompletions, passingAttempts, passingTouchdowns, passingInterceptions, rushingAttempts, rushingTouchdowns, receivingReceptions, receivingTouchdowns. Two keys exist only here: returnTouchdowns (every touchdown scored on a return) and defensiveSoloTackles (tackles made alone; lineups carry combined and assisted ones). Zeros are not listed, and for sacks the object is empty.
+	Statistics map[string]float64 `json:"statistics"`
+	// Our fixture id of that match.
+	FixtureID *int64 `json:"fixtureId"`
+}
+
 // Attribute ratings for a football player across the years, from our data source’s own scouting model. The player’s strengths and weaknesses are on /v2/players/{id}/characteristics.
 type PlayerAttributes struct {
 	// Latest ratings (yearsAgo 0); null if our data source does not rate the player at all.
@@ -4925,7 +4997,7 @@ type KeyInfo struct {
 	Images bool `json:"images"`
 	// What the key may do on the WebSocket. Null if it cannot connect.
 	WebSocket *KeyWebSocket `json:"webSocket"`
-	// Whether Premium odds are open to the key.
+	// `false` on every key since Premium odds ended on 27 December 2026.
 	PremiumOdds bool `json:"premiumOdds"`
 	// For a widget key, the complete list of endpoints it can call ("GET /v2/livescores"). Null for all other keys, which have every endpoint of their plan; the badge on an endpoint page names the plans.
 	Endpoints []string `json:"endpoints"`
@@ -4957,7 +5029,7 @@ type KeyTrial struct {
 type KeyWebSocket struct {
 	// How many connections can be open at the same time.
 	Connections int64 `json:"connections"`
-	// The channels open to it, each named up to the colon: "fixture" stands for fixture:{id} and "premiumOdds" for all premiumOdds channels.
+	// The channels open to it, each named up to the colon: "fixture" stands for fixture:{id}.
 	Channels []string `json:"channels"`
 }
 
@@ -5694,7 +5766,11 @@ type Odds struct {
 	FixtureID int64 `json:"fixtureId"`
 	// Our last fetch or receipt of these prices (no timestamp comes from our data source itself); null when no prices exist.
 	UpdatedAt *string `json:"updatedAt"`
-	// All markets the bookmaker offers on the fixture, in the bookmaker’s order. Empty when there are none — typically a minor league, a match far in the future, or a finished match whose odds have been removed.
+	// Reserved for later: `false` in every answer today.
+	Stale bool `json:"stale"`
+	// Reserved for later: null in every answer today.
+	StaleSince *string `json:"staleSince"`
+	// All markets the bookmaker offers on the fixture, in the bookmaker’s order. In basketball and ice hockey the list may grow during play by lines that we take from the live prices ahead of our next complete read; each stands behind the last regular market of its kind. Such a line may remain for a while after the match, suspended, or vanish during it. You will not meet these lines on GET /v2/odds or GET /v2/fixtures/{id}/odds/streaks. Empty when the bookmaker has no market, typically in a minor league, for a match far in the future, or for a finished match whose odds have been removed.
 	Markets []OddsMarket `json:"markets"`
 	// Event ids the odds source uses for this fixture, grouped by source. It files pre-match and in-play markets under separate events, so both ids are stored. Missing when the source names none, on some older odds, for widget keys and the AI chat; only Business and Enterprise API keys receive it.
 	ProviderRefs *OddsProviderRefs `json:"providerRefs,omitempty"`
@@ -5702,7 +5778,7 @@ type Odds struct {
 
 // A market the bookmaker offers for a fixture.
 type OddsMarket struct {
-	// Identifier of the market that stays stable within its fixture. It is built from `kind`, followed by `:period` unless the market covers the whole match, `:line` if there is a line, and `:live` for in-play markets ("result", "result:half1", "totalGoals:2.5", "asianHandicap:-1.25", "winner:live"). For `other` markets the label is added ("other:corners-1x2"), and further markets sharing a key get `#2`, `#3`. The `:live` suffix exists because, once play starts, the bookmaker shows the in-play market alongside the closed pre-match one. When a line moves it gets a new key and the old key disappears. Use this key to merge WebSocket `odds` frames.
+	// Identifier of the market that stays stable within its fixture. It is built from `kind`, followed by `:period` unless the market covers the whole match, `:line` if there is a line, and `:live` for in-play markets ("result", "result:half1", "totalGoals:2.5", "asianHandicap:-1.25", "winner:live"). For `other` markets the label is added ("other:corners-1x2"), and further markets sharing a key get `#2`, `#3`. The `:live` suffix exists because, once play starts, the bookmaker shows the in-play market alongside the closed pre-match one. A line that moves gets a new key. The market of the old line may stay in the list (`suspended`, in basketball and ice hockey during play), and should the bookmaker go back to that line, its key is the one you know. So drop a market only if a frame lists its key in `removed`, and use the key to merge WebSocket `odds` frames.
 	Key string `json:"key"`
 	// What the market is pricing.
 	Kind OddsMarketKind `json:"kind"`
@@ -5714,11 +5790,11 @@ type OddsMarket struct {
 	Line *float64 `json:"line"`
 	// `true` for in-play prices: the match has started and the bookmaker trades it live. `false` for prices from before the match. When play begins those become the closing prices: you can still read them, and the market stays `suspended` until it has a result.
 	Live bool `json:"live"`
-	// `true` while a goal, red card, VAR check or similar has paused the market; the prices shown cannot be bet on. Standard odds learn of a suspension late, and a short one may never show. If you depend on live suspensions, take them from Premium odds. During a match, a market from before it (`live` false) always reads `true` until its result is in, the time after the final whistle included, and also where the bookmaker has no in-play prices. If no result ever comes it stays that way, and so it does when a match is canceled or abandoned once it was in play. An interruption, a postponement, a cancellation ahead of the start or a start that turns out not to have happened leaves the market as the bookmaker has it. The live markets of a basketball match are suspended while status.phase is awaitingResult.
+	// `true` while a goal, red card, VAR check or similar has paused the market; the prices shown cannot be bet on. How soon you learn of it depends on the sport. During play in basketball and ice hockey we pass a suspension on the moment it reaches us, for as long as the live prices are available, and a line the bookmaker has moved away from is suspended until it is offered again. Everywhere else a suspension comes with a delay, and a short one may never show; `false` by itself is therefore no promise that a bet would be accepted. During a match, a market from before it (`live` false) always reads `true` until its result is in, the time after the final whistle included, and also where the bookmaker has no in-play prices. If no result ever comes it stays that way, and so it does when a match is canceled or abandoned once it was in play. A stop in between (interrupted, suspended, to be continued on another day) does not reopen it either, with one exception: a market is open for the length of the stop if the bookmaker has set each of its prices afresh. A match postponed or canceled ahead of the start, or one that did not begin after all, leaves the market in the bookmaker’s own state. An in-play total whose `line` is already exceeded, such as over 2.5 at 3-0, reads `true` as well, provided the count is beyond doubt: goals in football and ice hockey, points in basketball and volleyball, and in cricket the runs of an innings, up to the next wicket and in the next over. If the count drops again, the bookmaker’s own state applies. The live markets of a basketball match are suspended while status.phase is awaitingResult.
 	Suspended bool `json:"suspended"`
 	// Selections in the bookmaker’s order: home ahead of away, with draw / "no goal" between them.
 	Choices []OddsChoice `json:"choices"`
-	// Who decided the `winning` and `settlement` of its choices. `source` is the bookmaker’s own flags. `computed` means we worked the result out ourselves from the confirmed final score, either because the bookmaker never flags that kind of market or because its flags disagree with the score on a market where only one answer is possible; in that case its flags are not passed on. What we settle, by sport. Football: the 1X2 result, double chance, draw no bet, both teams to score, which side scores first, match goals and Asian handicaps of every line type, all on the regular-time score; half results (score of that half); total cards, only for a match whose cards were all yellow, all shown on the pitch, with incidents and statistics in agreement; total corners, from the whole-match statistics after a finish in regular time. Basketball: winner, point spread and game total, read from the final score with overtime, provided the regulation score would give the same answer; 1st-quarter and half winners on that period’s score (quarters 1–2 or 3–4 in a quarters game), but a half is not settled when it ends level; for a quarters game the source’s 1st-half flag follows the first quarter alone, so we serve our own settlement instead. Ice hockey: the two-way winner on the final score with overtime and shoot-out, the three-way result on regulation, goal totals per period, and match goal totals when regulation and final score agree. Tennis: match and set winners of a completed match (retirements and walkovers excluded). In play (`live`), only markets whose line spans the whole match or period are settled: a smaller football set (1X2, double chance, draw no bet, both teams to score, match goals, half results), basketball winner, spread and total, and the tennis match winner. An in-play Asian handicap, next goal, cards and corners are left alone. Null while nobody has settled it.
+	// Who decided the `winning` and `settlement` of its choices. `source` is the bookmaker’s own flags. `computed` means we worked the result out ourselves from the confirmed final score, either because the bookmaker never flags that kind of market or because its flags disagree with the score on a market where only one answer is possible; in that case its flags are not passed on. What we settle, by sport. Football: the 1X2 result, double chance, draw no bet, both teams to score, which side scores first, match goals and Asian handicaps of every line type, all on the regular-time score; half results (score of that half); total cards, only for a match whose cards were all yellow, all shown on the pitch, with incidents and statistics in agreement; total corners, from the whole-match statistics after a finish in regular time. Basketball: winner, point spread and game total, read from the final score with overtime, provided the regulation score would give the same answer; 1st-quarter and half winners on that period’s score (quarters 1–2 or 3–4 in a quarters game), and a quarter or half that ends level is void on both selections; for a quarters game the source’s 1st-half flag follows the first quarter alone, so we serve our own settlement instead. Ice hockey: the two-way winner on the final score with overtime and shoot-out, the three-way result on regulation, goal totals per period, and match goal totals when regulation and final score agree. Tennis: match and set winners of a completed match (retirements and walkovers excluded). In play (`live`), only markets whose line spans the whole match or period are settled: a smaller football set (1X2, double chance, draw no bet, both teams to score, match goals, half results), basketball winner, spread and total, and the tennis match winner. An in-play Asian handicap, next goal, cards and corners are left alone. Null while nobody has settled it.
 	SettledBy *OddsSettledBy `json:"settledBy"`
 	// Identifiers from the odds source for this market (its event), grouped by source. Missing when the source gives none, on some older odds, for widget keys and the AI chat; only Business and Enterprise API keys receive it.
 	Refs *OddsMarketRefs `json:"refs,omitempty"`
@@ -5734,15 +5810,15 @@ type OddsChoice struct {
 	Fractional *string `json:"fractional"`
 	// Decimal form of the current price (= 1 + fractional, which is the total paid back per unit staked), rounded to two decimal places. Null exactly when `fractional` is null.
 	Decimal *float64 `json:"decimal"`
-	// Opening price of the market, in fractional form. Null when the source's value cannot be trusted (its responses give two different opening prices for the market's choices and nothing settles which is right, or both have turned up) and when the source supplies none.
+	// Opening price of the market, in fractional form. Null when the source's value cannot be trusted (its responses give two different opening prices for the market's choices and nothing settles which is right, or both have turned up) and when the source supplies none. A line we added from the live prices (see `Odds.markets`; basketball and ice hockey, in play) has none either, until a complete read of the odds contains it.
 	OpeningFractional *string `json:"openingFractional"`
 	// Opening price of the market, in decimal form. Null whenever `openingFractional` is.
 	OpeningDecimal *float64 `json:"openingDecimal"`
 	// Direction of the price's most recent movement (never its direction against the opening price).
 	Change OddsChange `json:"change"`
-	// Once settled, `true` if this selection pays back more than its stake (`settlement` is win or halfWin) and `false` otherwise (lose, halfLose, push, void; the draw choice of a draw-no-bet market is false on both sides). Null before settlement, and on markets that nobody settles (see the market’s `settledBy`).
+	// Once settled, `true` if this selection pays back more than its stake (`settlement` is win or halfWin) and `false` otherwise (lose, halfLose, push, void; the draw choice of a draw-no-bet market is false on both sides). You will not see `false` on every selection without a `settlement` that explains it, because a market with no winner named yet does not count as settled. Null before settlement, and on markets that nobody settles (see the market’s `settledBy`).
 	Winning *bool `json:"winning"`
-	// How a bet on this selection ended, once settled: win, lose, push (a whole line hit exactly, stake returned), void (the market’s own rule cancels it, stake returned), halfWin or halfLose (a quarter line: half the stake settles, half comes back). Null before settlement and where nobody settles the market. Also null where the bookmaker flagged the market but its flags alone cannot show the outcome (a quarter line, or no selection marked as winner) and our own result does not fit every flag.
+	// How a bet on this selection ended, once settled: win, lose, push (a whole line hit exactly, stake returned), void (the market’s own rule cancels it, stake returned), halfWin or halfLose (a quarter line: half the stake settles, half comes back). Null before settlement and where nobody settles the market. Also null on a quarter line settled by the bookmaker if our own result does not fit its flags. When the bookmaker marks no winner at all, we give void or push only if the match itself proves that stakes are returned: a drawn match for draw no bet, a whole line that is hit, a first half that is level in basketball, a canceled match, and a tie in American football or rugby (the last two some hours after the start). Postponed, interrupted and abandoned matches are not settled. Any other market without a winner remains open, for good if none is ever named, which is common after a walkover or a retirement; not every refund of the bookmaker can therefore be seen here.
 	Settlement *OddsSettlement `json:"settlement"`
 	// Identifiers from the odds source for this choice (its selection), grouped by source. Missing when the source gives none, on some older odds, for widget keys and the AI chat; only Business and Enterprise API keys receive it.
 	Refs *OddsChoiceRefs `json:"refs,omitempty"`
@@ -5792,6 +5868,10 @@ type FeaturedOdds struct {
 	FixtureID int64 `json:"fixtureId"`
 	// A market the bookmaker offers for a fixture.
 	Market OddsMarket `json:"market"`
+	// Reserved for later: `false` in every answer today.
+	Stale bool `json:"stale"`
+	// Reserved for later: null in every answer today.
+	StaleSince *string `json:"staleSince"`
 }
 
 // Winning-odds figures for a fixture. It takes each side’s win price (from one bookmaker, via our data source) and gives the probability that price implies plus how often, historically, a side at that price went on to win — both figures come from the data source. It is two-way only, so there is no draw entry. The prices and statistics come from a third party and are for information only; they are not advice or an offer to bet.
@@ -5824,6 +5904,10 @@ type StreakOdds struct {
 	FixtureID int64 `json:"fixtureId"`
 	// When we last fetched the prices (the source attaches no timestamp of its own); null when none are listed.
 	UpdatedAt *string `json:"updatedAt"`
+	// Reserved for later: `false` in every answer today.
+	Stale bool `json:"stale"`
+	// Reserved for later: null in every answer today.
+	StaleSince *string `json:"staleSince"`
 	// Markets priced next to the sides' recent-form streaks (the general list of GET /v2/fixtures/{id}/streaks), in the bookmaker's order with no market repeated, the featured one first; empty when none are listed.
 	General []OddsMarket `json:"general"`
 	// Markets priced next to the head-to-head streaks (the headToHead list of GET /v2/fixtures/{id}/streaks), ordered the same way, the featured one first; empty when none are listed.
@@ -5883,7 +5967,7 @@ type LiveWireTeam struct {
 	Name string `json:"name"`
 }
 
-// Which tracking data a fixture holds. In football: a ball track and events recorded live (goals, shots, cards, set pieces, the flow of play), completed after the final whistle by the full event list including passes and positions, and a timeline recorded live. In tennis: a live ball track and tracked events covering every serve and every point, and a live match timeline. In basketball: a live timeline with shot spots and events read after the match. In ice hockey: a live timeline showing where the shots came from. In darts: a live timeline of every dart and every visit. In table tennis: a live timeline with every point and each game won. In American football: a live timeline of every play with the ball’s spot, down and distance. In baseball: a live timeline of every pitch and play, without positions. The history begins on 7 November 2026.
+// Which tracking data a fixture holds. In football: a ball track and events recorded live. Shots, set pieces and the flow of play mostly come with a position, goals, cards and substitutions without one, and in some competitions there are passes with theirs. The read after the final whistle may add to these events and correct them. There is also a timeline recorded live. In tennis: a live ball track and tracked events covering every serve and every point, and a live match timeline. In basketball: a live timeline with shot spots and events read after the match. In ice hockey: a live timeline showing where the shots came from. In darts: a live timeline of every dart and every visit. In table tennis: a live timeline with every point and each game won. In American football: a live timeline of every play with the ball’s spot, down and distance. In baseball: a live timeline of every pitch and play, without positions. The history begins on 7 November 2026.
 type TrackingSummary struct {
 	// Fixture id issued by DataSportsAPI.
 	FixtureID int64 `json:"fixtureId"`
@@ -5893,7 +5977,7 @@ type TrackingSummary struct {
 	Coordinates TrackingCoordinates `json:"coordinates"`
 	// True once the match has ended for good (finished, canceled, abandoned or postponed); no further ball frames will be added. A match that is only interrupted or suspended is expected back, so this stays false for it.
 	Final bool `json:"final"`
-	// True once the post-match data has been read, from a few minutes to an hour after the end; from then on the tracked events, the timeline and the player names are final. Until then football has only its live events — goals, shots, cards, substitutions, set pieces and the flow of play, with passes and most of the detail arriving in the post-match read — while basketball, ice hockey and darts have their live timeline.
+	// True once the post-match data has been read, as a rule no more than 2 minutes after the end; from then on the tracked events, the timeline and the player names are final. Until then football has what was recorded live. For most tracked matches that is goals, shots, cards, substitutions, set pieces and the flow of play, with passes added in some competitions; for a few it is hardly more than the goals. The later read may add events and correct them. Meanwhile basketball, ice hockey and darts have their live timeline.
 	Complete bool `json:"complete"`
 	// Scheduled start of the match: the fixture’s startTime, which it follows when the source reschedules the match. For the moment play really began, look for the kick-off / match_started event; darts and table tennis matches often begin away from their slot.
 	StartedAt *string `json:"startedAt"`
@@ -6009,7 +6093,7 @@ type TrackedEvent struct {
 	Key string `json:"key"`
 	// What happened, in camelCase. Football: goal, attemptAtGoal, pass, cross, dribble, corner, freeKick, throwIn, goalKick, penalty, foul, offside, duel, tackle, interception, clearance, block, save, yellowCard, secondYellowCard, redCard, substitution; flowAttack / flowDangerousAttack / flowBallSafe describe the flow of play (side is the team in possession, position is where the ball is — together, the live state of the match); possibleCorner / possibleGoal / possiblePenalty (and the matching …Cancelled types) mark a decision still pending; possessionChange has no side; also kickOff, periodStatus, injuryTime, injury, backFromInjury, interruptionStart / interruptionOver, videoReview and more. Tennis: serve, fault, let, point, challenge, ballSituation (where the ball is), playerSituation (where a player is) and more. Basketball: freeThrow, twoPointer, threePointer, rebound, steal, block, turnover, foul, possessionChange, substitutionIn / substitutionOut, timeoutStart, periodStatus and more. Further types may appear; ignore any you do not recognise, or show it as information only.
 	Type string `json:"type"`
-	// When it happened, taken from the first time the source recorded it. The on-ball actions of football (pass, clearance, cross, tackle, interception, dribble, block, duel) are noted down some 30 seconds after play. If one is noted more than two minutes late, it gets the moment its match clock gives, so it can carry an earlier time than events you hold already. In roughly 3 % of the on-ball actions REST and the WebSocket frame are more than a second apart. For the exact moment and order read minute and second. Null when no time can be trusted.
+	// When it happened, taken from the first time the source recorded it. The on-ball actions of football (pass, clearance, cross, tackle, interception, dribble, block, duel) are noted down later than the others, as a rule within two minutes of play. If one is noted more than two minutes late, it gets the moment its match clock gives, so it can carry an earlier time than events you hold already. In roughly 3 % of the on-ball actions REST and the WebSocket frame are more than a second apart. For the exact moment and order read minute and second. Null when no time can be trusted.
 	At *string `json:"at"`
 	// Side credited with the event; null for neutral ones such as a period change or a loose ball.
 	Side *Side `json:"side"`
@@ -6313,660 +6397,6 @@ type TrackingSnapshot struct {
 	Rally []RallyEvent `json:"rally"`
 }
 
-// A sport covered by premium odds, with its event counts (GET /v2/premium-odds/sports).
-type PremiumSport struct {
-	ID   int64            `json:"id"`
-	Slug string           `json:"slug"`
-	Name string           `json:"name"`
-	Kind PremiumSportKind `json:"kind"`
-	// How many events are being played at this moment.
-	LiveEvents int64 `json:"liveEvents"`
-	// Events before their start that are on the lists right now.
-	PrematchEvents int64 `json:"prematchEvents"`
-	// How many outright markets are still open.
-	Outrights int64 `json:"outrights"`
-}
-
-// PremiumSportKind is one of the values listed below.
-type PremiumSportKind string
-
-const (
-	PremiumSportKindMatch    PremiumSportKind = "match"
-	PremiumSportKindOutright PremiumSportKind = "outright"
-	PremiumSportKindRacing   PremiumSportKind = "racing"
-)
-
-// A competition covered by premium odds (GET /v2/premium-odds/competitions).
-type PremiumCompetition struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	Name  string          `json:"name"`
-	// Region or country in the source's spelling. No entry has one at present, so filtering by `region` finds nothing.
-	Region *string `json:"region"`
-	// Its events that are listed right now, before the start and in play together.
-	Events int64 `json:"events"`
-	// How many outright markets are still open.
-	Outrights int64 `json:"outrights"`
-}
-
-// A kind of market; the id is the same in every event, and `type` filters markets by it.
-type PremiumMarketType struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	// What the market was called in the match we last saw it in, so it is no general label: a score or a team name of that match can be part of it (“Goal Line (0-0)”). Use `id` as the key.
-	Name string `json:"name"`
-	// The types that stand for the same bet in the other phase: in-play ones for a pre-match type, pre-match ones for an in-play type. Listed only where matches seen in both phases have proven the pair, so null means no proof yet, not that there is no such type. Football's in-play “Asian Handicap (1-0)” and “1st Half Asian Handicap (1-0)” are null: they start counting at the score they name. Every id in it is on this list.
-	Counterparts *PremiumTypeCounterparts `json:"counterparts"`
-}
-
-// Market types of the other phase that hold the same bet and are settled alike. No type id occurs in both phases.
-type PremiumTypeCounterparts struct {
-	// How to recognise a selection in the other phase. `line`: these types have lines, so it is the one with an equal `column` and an equal `lineValue`; ignore the name, which changes (“2.5” before the match, “Over” in play). `name`: there is no line, so `column` and `name` have to be equal. Null counts as equal to null. Valid from the first price until the match ends, for each type that has counterparts.
-	Match PremiumTypeCounterpartsMatch `json:"match"`
-	// Ids of our market types in the other phase, at least one. Search every one of them: in play the main line and the other lines sit in different types, and a line can move from one to the other.
-	TypeIDs []int64 `json:"typeIds"`
-}
-
-// How to recognise a selection in the other phase. `line`: these types have lines, so it is the one with an equal `column` and an equal `lineValue`; ignore the name, which changes (“2.5” before the match, “Over” in play). `name`: there is no line, so `column` and `name` have to be equal. Null counts as equal to null. Valid from the first price until the match ends, for each type that has counterparts.
-type PremiumTypeCounterpartsMatch string
-
-const (
-	PremiumTypeCounterpartsMatchLine PremiumTypeCounterpartsMatch = "line"
-	PremiumTypeCounterpartsMatchName PremiumTypeCounterpartsMatch = "name"
-)
-
-// A premium odds event, meaning a match before or during play. Ids are ours; `fixtureId` leads to the matching fixture.
-type PremiumEvent struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	// The competition, as a short reference.
-	Competition PremiumCompetitionRef `json:"competition"`
-	Name        string                `json:"name"`
-	Home        *string               `json:"home"`
-	Away        *string               `json:"away"`
-	// Planned start time, ISO 8601 in UTC.
-	StartsAt *string `json:"startsAt"`
-	// Where the event stands: see PremiumEventPhase.
-	Phase PremiumEventPhase `json:"phase"`
-	// Status text exactly as the source prints it ("2nd Half", "Set 3").
-	StatusText *string `json:"statusText"`
-	// Null until play begins. Ice hockey, table tennis, volleyball, handball, baseball, rugby and American football never have one.
-	Score *PremiumScore `json:"score"`
-	// Null when the sport, or the current phase, has no clock.
-	Clock *PremiumClock `json:"clock"`
-	// Number of the event's served markets that are not closed (GET /v2/premium-odds/events/{id}/markets lists the closed ones too, with status closed). 0 before the start means that nothing is on offer, in most cases because the prices have not been read yet. An event drops out of the lists and counts when it reaches its start with nothing on offer, or when hours pass without an offer after its prices were read. By id you can still read it (`phase` prematch), and one new market puts it back on the lists at once.
-	MarketCount int64 `json:"marketCount"`
-	// Before the start only: the breadth of the market list we hold for this event, `main` for the principal lines alone and `full` for the entire list. null in play, when the event is over, or while we cannot tell. It concerns which markets exist, not whether their prices are current.
-	Coverage *PremiumCoverage `json:"coverage"`
-	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does, which is the usual state before the match. It can change from null to an id, which an `eventState` frame reports. The link is not final in any sport: it can be taken away (`eventUnlinked`, then null) or pointed at a different fixture. That happens when the sides or the start turn out not to fit, when the event gives way to the one its match is run under (`replacedBy`), or when the link was made by the names of the competitors and those stop agreeing.
-	FixtureID *int64 `json:"fixtureId"`
-	// True when the event's home side corresponds to the away side of our fixture, and its away side to our home side, set only where the names of both sides and the start settle it beyond doubt. Mirror its `home`, `away` and scores, and with them the columns "1" and "2" and every selection named after a side, to show them in the fixture's orientation. Absent or false otherwise, which includes an event whose names leave it open, and the event's own sides, scores and selections are never rearranged.
-	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
-	// Ids of other events that were folded into this one. No event carries any today.
-	MergedIDs []int64 `json:"mergedIds,omitempty"`
-	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise. The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
-	ReplacedBy *int64 `json:"replacedBy,omitempty"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumEventRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-	// In play: true while the source delivers nothing fresh for this event, whether the source as a whole is down or this one event has gone quiet although its match is still being played. When data flows again, the flag stays until the prices of this very event move steadily: about a minute in most cases, longer during a break. Before the start: true while its prices are overdue for the refresh the source plans, so they might not be current; also after an hour in which the source lists no markets for it, and from its start time on unless the prices were refreshed since. When refreshes were due and not a single event could get one, every event before its start reads true; it clears with the refresh of its own prices or, for an event that missed none of its scheduled refreshes, some 10 minutes after the source is back. An event whose prices we never read (`marketCount` 0) has no price to be old and reads false. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
-	Stale *bool `json:"stale,omitempty"`
-	// While `stale`: in play, the moment the silence began (our last received change for the event, or, if none came since, when we started watching it); before the start, since when its prices have been overdue or, when no event could be refreshed, the time of the last refresh any event got. null when not stale.
-	StaleSince *string `json:"staleSince,omitempty"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumEventRefs struct {
-	Source1 *OddsEventRef `json:"source1,omitempty"`
-}
-
-// An event in play together with its headline markets (GET /v2/premium-odds/events/live, and the premiumOdds:live snapshot).
-type PremiumLiveEvent struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	// The competition, as a short reference.
-	Competition PremiumCompetitionRef `json:"competition"`
-	Name        string                `json:"name"`
-	Home        *string               `json:"home"`
-	Away        *string               `json:"away"`
-	// Planned start time, ISO 8601 in UTC.
-	StartsAt *string `json:"startsAt"`
-	// Where the event stands: see PremiumEventPhase.
-	Phase PremiumEventPhase `json:"phase"`
-	// Status text exactly as the source prints it ("2nd Half", "Set 3").
-	StatusText *string `json:"statusText"`
-	// Null until play begins. Ice hockey, table tennis, volleyball, handball, baseball, rugby and American football never have one.
-	Score *PremiumScore `json:"score"`
-	// Null when the sport, or the current phase, has no clock.
-	Clock *PremiumClock `json:"clock"`
-	// Number of the event's served markets that are not closed (GET /v2/premium-odds/events/{id}/markets lists the closed ones too, with status closed). 0 before the start means that nothing is on offer, in most cases because the prices have not been read yet. An event drops out of the lists and counts when it reaches its start with nothing on offer, or when hours pass without an offer after its prices were read. By id you can still read it (`phase` prematch), and one new market puts it back on the lists at once.
-	MarketCount int64 `json:"marketCount"`
-	// Before the start only: the breadth of the market list we hold for this event, `main` for the principal lines alone and `full` for the entire list. null in play, when the event is over, or while we cannot tell. It concerns which markets exist, not whether their prices are current.
-	Coverage *PremiumCoverage `json:"coverage"`
-	// The fixture of ours (an id from /v2/fixtures, which is a different id space than the premium ids) that the odds references name as this event; null while none does, which is the usual state before the match. It can change from null to an id, which an `eventState` frame reports. The link is not final in any sport: it can be taken away (`eventUnlinked`, then null) or pointed at a different fixture. That happens when the sides or the start turn out not to fit, when the event gives way to the one its match is run under (`replacedBy`), or when the link was made by the names of the competitors and those stop agreeing.
-	FixtureID *int64 `json:"fixtureId"`
-	// True when the event's home side corresponds to the away side of our fixture, and its away side to our home side, set only where the names of both sides and the start settle it beyond doubt. Mirror its `home`, `away` and scores, and with them the columns "1" and "2" and every selection named after a side, to show them in the fixture's orientation. Absent or false otherwise, which includes an event whose names leave it open, and the event's own sides, scores and selections are never rearranged.
-	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
-	// Ids of other events that were folded into this one. No event carries any today.
-	MergedIDs []int64 `json:"mergedIds,omitempty"`
-	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise. The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
-	ReplacedBy *int64 `json:"replacedBy,omitempty"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumLiveEventRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-	// In play: true while the source delivers nothing fresh for this event, whether the source as a whole is down or this one event has gone quiet although its match is still being played. When data flows again, the flag stays until the prices of this very event move steadily: about a minute in most cases, longer during a break. Before the start: true while its prices are overdue for the refresh the source plans, so they might not be current; also after an hour in which the source lists no markets for it, and from its start time on unless the prices were refreshed since. When refreshes were due and not a single event could get one, every event before its start reads true; it clears with the refresh of its own prices or, for an event that missed none of its scheduled refreshes, some 10 minutes after the source is back. An event whose prices we never read (`marketCount` 0) has no price to be old and reads false. A single market can be overdue even if the event is not (see the market's `stale`). In both cases the prices shown are the latest seen and nothing is suspended. The `eventStale` frame keeps it current, and it is absent on ended and removed events.
-	Stale *bool `json:"stale,omitempty"`
-	// While `stale`: in play, the moment the silence began (our last received change for the event, or, if none came since, when we started watching it); before the start, since when its prices have been overdue or, when no event could be refreshed, the time of the last refresh any event got. null when not stale.
-	StaleSince *string `json:"staleSince,omitempty"`
-	// Up to three main in-play markets of the event: picked in the source's own ordering from its in-play markets (result or moneyline and principal lines lead), that the source lists as open; a deep, collapsed market never qualifies, nor does one that is closed or not served. On premiumOdds:live and premiumOdds:live:{sport} it is kept up to date: a market joining arrives whole as `market`, changes as `price`, `marketStatus` and `selectionRemoved`, and a market leaving as `marketRemoved`.
-	Headline []PremiumMarket `json:"headline"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumLiveEventRefs struct {
-	Source1 *OddsEventRef `json:"source1,omitempty"`
-}
-
-// One event plus all the markets stored for it.
-type PremiumEventMarkets struct {
-	// The event, a match before or during play; `fixtureId` ties it to a fixture of ours.
-	Event PremiumEvent `json:"event"`
-	// All stored markets; pre-match and in-play unless a filter narrows them.
-	Markets []PremiumMarket `json:"markets"`
-}
-
-// What a fixture returns when it is linked to more than one event: the events and all their markets.
-type PremiumLinkedEventsMarkets struct {
-	// All the premium odds events linked to the fixture.
-	Events []PremiumEvent `json:"events"`
-	// Their markets, combined.
-	Markets []PremiumMarket `json:"markets"`
-}
-
-// A single market of an event, race or outright, with every selection in it.
-type PremiumMarket struct {
-	ID int64 `json:"id"`
-	// Id of the market type; the same type carries the same id in every event.
-	TypeID int64  `json:"typeId"`
-	Name   string `json:"name"`
-	// The market group it is listed in. Null on every market at present, so filtering by `group` finds nothing.
-	Group *string `json:"group"`
-	// Pre-match or in-play: see PremiumMarketPhase.
-	Phase PremiumMarketPhase `json:"phase"`
-	// State of the market: see PremiumMarketStatus.
-	Status PremiumMarketStatus `json:"status"`
-	// Column headings of the market; null for one without columns. In football, “Full Time Result” (“Fulltime Result” in play; ["1", "X", "2"]) has them, and “Both Teams to Score” (["Yes", "No"]) too, from the first price until the match ends or null as long as no selection name has fitted them exactly (see the selection's `column`).
-	Columns []string `json:"columns"`
-	// Which goal the bet is about, for the in-play markets “Nth Goal” and “Nth Goal Method” ("4th"); null for all other markets. Once that goal is scored, the market carries on under its old id with a new `name`, a new `goalNumber` and entirely new selections, so save the selection id together with a bet.
-	GoalNumber *string `json:"goalNumber"`
-	// True when the source flags it as an enhanced-price market. No market has it at present.
-	Enhanced bool `json:"enhanced"`
-	// Each-way terms; null when the market has none.
-	EachWay *PremiumEachWay `json:"eachWay"`
-	// All selections, in the order the source lists them.
-	Selections []PremiumSelection `json:"selections"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumMarketRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-	// Only for an event's pre-match markets (present on REST and in channel snapshots, absent from `market` frames): true when its prices are late for the refresh the source plans, so they may be out of date (we suspend nothing), when the source has listed no markets for the event for an hour, or when the start has passed and no refresh confirmed the prices since. Also true while all events are stale since none could be refreshed. False while the market's own refresh timetable is still unknown, in which case the event's `stale` stands for it. Left out for in-play, outright and race markets.
-	Stale *bool `json:"stale,omitempty"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumMarketRefs struct {
-	Source1 *OddsMarketRef `json:"source1,omitempty"`
-}
-
-// A single betting choice inside a market, with its price.
-type PremiumSelection struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	// Position in the source's ordering of the market.
-	Order int64 `json:"order"`
-	// Which column of the market it sits in, when the market has columns ("Over", "1"). Null in a market without columns. In two football results it stays filled from the first price until the match ends and is read from the selection's own name: "1", "X" and "2" on “Full Time Result” (“Fulltime Result” in play) for the event's `home`, the draw and its `away`, and "Yes" and "No" on “Both Teams to Score”. These sides are the premium event's, which can differ from our fixture's: see the event's `sidesSwapped`. If a name fits none of them exactly, the market stays with the columns it had, or with none.
-	Column *string `json:"column"`
-	// Handicap or total in text form ("+5.5", "2.5"); null for a selection without one. If an Over, Under or Exactly before the match goes by its number alone, that number is the line: "10" for “10.0”, "3.75" for the goal line “3.5, 4.0”. A player’s mark in a pre-match column (“20+”, so 20 or more) gets the line of the equivalent bet, over "19.5". The spelling is the source's and can differ for one and the same line (“+2.5” or “2.5”, “1” or “+1.0”, “0.25”), so compare `lineValue` and not this text.
-	Line *string `json:"line"`
-	// The line as a single number; null without a line, and when the text holds more than one number (the split line "-1.0,-1.5").
-	LineValue *float64 `json:"lineValue"`
-	// The price, in the source's notation and in decimal.
-	Price PremiumPrice `json:"price"`
-	// State of the selection as flagged by the source: see PremiumSelectionStatus.
-	Status PremiumSelectionStatus `json:"status"`
-	// On player markets, the name as printed by the source (these are not matched to our players). Null on every selection at present; read `name` instead.
-	PlayerName *string `json:"playerName"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumSelectionRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumSelectionRefs struct {
-	Source1 *OddsSelectionRef `json:"source1,omitempty"`
-}
-
-// Each-way terms: which share of the win odds is paid and for how many places.
-type PremiumEachWay struct {
-	// What share of the win odds a place pays ("1/5").
-	Fraction string `json:"fraction"`
-	// Number of places that pay.
-	Places int64 `json:"places"`
-}
-
-// A price, in the source's fractional notation and in decimal.
-type PremiumPrice struct {
-	// Decimal price: 1 + numerator / denominator, two decimals. Null once withdrawn.
-	Decimal *float64 `json:"decimal"`
-	// Fractional price as the source writes it ("7/4"). Null once withdrawn.
-	Fractional *string `json:"fractional"`
-}
-
-// The score as the premium odds source prints it.
-type PremiumScore struct {
-	// Score text as printed ("2-1", "4-6,0-0"). It follows the way the event is named, so for an “Away @ Home” name the first number belongs to the away side.
-	Text *string `json:"text"`
-	// Home score as a number, when the score is numeric.
-	Home *int64 `json:"home"`
-	// Away score as a number, when the score is numeric.
-	Away *int64 `json:"away"`
-	// Points inside the current tennis game ("0-40").
-	Points *string `json:"points"`
-	// Who is serving (tennis and similar sports); null when the source does not say.
-	Serving *PremiumScoreServing `json:"serving"`
-}
-
-// PremiumScoreServing is one of the values listed below.
-type PremiumScoreServing string
-
-const (
-	PremiumScoreServingHome PremiumScoreServing = "home"
-	PremiumScoreServingAway PremiumScoreServing = "away"
-)
-
-// Clock of the match in the terms of the premium odds source.
-type PremiumClock struct {
-	// Minutes shown on the clock.
-	Minutes *int64 `json:"minutes"`
-	// Seconds shown on the clock.
-	Seconds *int64 `json:"seconds"`
-	// True while the clock is running.
-	Running bool `json:"running"`
-	// True for clocks that count down (basketball, ice hockey …) instead of up.
-	CountsDown bool `json:"countsDown"`
-	// The instant the clock showed these values; while it runs, extrapolate from here. Null until the clock has run for the first time, as the values before the start belong to no particular moment.
-	ReferenceAt *string `json:"referenceAt"`
-}
-
-// Short reference to a premium odds sport, used inside other objects.
-type PremiumSportRef struct {
-	ID   int64  `json:"id"`
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-}
-
-// Short reference to a premium odds competition, used inside other objects.
-type PremiumCompetitionRef struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	// Region or country in the source's spelling. No entry has one at present, so filtering by `region` finds nothing.
-	Region *string `json:"region"`
-}
-
-// One recorded price change; the series is unsampled and in order. `marketStatus` repeats what the source said about the market at that moment, so it can read `open` although none of the prices was open.
-type PremiumPricePoint struct {
-	// When the change reached us, by our clock.
-	At string `json:"at"`
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-	// What the market was called at that moment; one id can go from “1st Goal” to “2nd Goal”. Null where we do not know the name: on points older than 24 December 2026, in the moments around a renaming, and for times without a stored name.
-	MarketName *string `json:"marketName"`
-	// Which goal the market was on at that moment ("2nd"). Null whenever marketName is null, or its name is not about a goal.
-	GoalNumber *string `json:"goalNumber"`
-	// Id of the selection.
-	SelectionID int64 `json:"selectionId"`
-	// The price, in the source's notation and in decimal.
-	Price PremiumPrice `json:"price"`
-	// The line in force at that moment.
-	Line *string `json:"line"`
-	// State of the selection as flagged by the source: see PremiumSelectionStatus.
-	Status PremiumSelectionStatus `json:"status"`
-	// State of the market: see PremiumMarketStatus.
-	MarketStatus PremiumMarketStatus `json:"marketStatus"`
-}
-
-// The final state of an event that has left play. No results are served yet.
-type PremiumEventResult struct {
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// The final status text the source showed.
-	FinalStatusText *string `json:"finalStatusText"`
-	// The final score shown before the event left play.
-	Score *PremiumScore `json:"score"`
-	// The moment it left play.
-	EndedAt *string `json:"endedAt"`
-	// Null when the source publishes no settlements we can read; we never derive one from the score.
-	Settlements []PremiumSettlement `json:"settlements"`
-}
-
-// How the source settled a selection, when it publishes that.
-type PremiumSettlement struct {
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-	// Id of the selection.
-	SelectionID int64 `json:"selectionId"`
-	// The way the selection was settled.
-	Result PremiumSettlementResult `json:"result"`
-}
-
-// The way the selection was settled.
-type PremiumSettlementResult string
-
-const (
-	PremiumSettlementResultWin      PremiumSettlementResult = "win"
-	PremiumSettlementResultLose     PremiumSettlementResult = "lose"
-	PremiumSettlementResultVoid     PremiumSettlementResult = "void"
-	PremiumSettlementResultPlace    PremiumSettlementResult = "place"
-	PremiumSettlementResultHalfWin  PremiumSettlementResult = "halfWin"
-	PremiumSettlementResultHalfLose PremiumSettlementResult = "halfLose"
-)
-
-// An outright (a winner market for a competition or season) with its markets.
-type PremiumOutright struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	// Null if the outright belongs to no competition.
-	Competition *PremiumCompetitionRef `json:"competition"`
-	Name        string                 `json:"name"`
-	// When betting on it closes.
-	ClosesAt *string `json:"closesAt"`
-	// State of the market: see PremiumMarketStatus.
-	Status PremiumMarketStatus `json:"status"`
-	// Golf, motor sport and similar: the standings as displayed; null when there are none.
-	Leaderboard []PremiumOutrightLeaderboard `json:"leaderboard"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumOutrightRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-	// Its markets (Winner, Top 4 Finish, Each Way …).
-	Markets []PremiumMarket `json:"markets"`
-}
-
-// PremiumOutrightLeaderboard is a JSON object of the API.
-type PremiumOutrightLeaderboard struct {
-	SelectionID int64   `json:"selectionId"`
-	Position    *string `json:"position"`
-	Score       *string `json:"score"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumOutrightRefs struct {
-	Source1 *PremiumOutrightRefsSource1 `json:"source1,omitempty"`
-}
-
-// PremiumOutrightRefsSource1 is a JSON object of the API.
-type PremiumOutrightRefsSource1 struct {
-	EventID   *int64 `json:"eventId,omitempty"`
-	MeetingID *int64 `json:"meetingId,omitempty"`
-	RaceID    *int64 `json:"raceId,omitempty"`
-	HorseID   *int64 `json:"horseId,omitempty"`
-}
-
-// An outright as it appears in a list, without markets.
-type PremiumOutrightRow struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	// Null if the outright belongs to no competition.
-	Competition *PremiumCompetitionRef `json:"competition"`
-	Name        string                 `json:"name"`
-	// When betting on it closes.
-	ClosesAt *string `json:"closesAt"`
-	// State of the market: see PremiumMarketStatus.
-	Status PremiumMarketStatus `json:"status"`
-	// Golf, motor sport and similar: the standings as displayed; null when there are none.
-	Leaderboard []PremiumOutrightRowLeaderboard `json:"leaderboard"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumOutrightRowRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-}
-
-// PremiumOutrightRowLeaderboard is a JSON object of the API.
-type PremiumOutrightRowLeaderboard struct {
-	SelectionID int64   `json:"selectionId"`
-	Position    *string `json:"position"`
-	Score       *string `json:"score"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumOutrightRowRefs struct {
-	Source1 *PremiumOutrightRowRefsSource1 `json:"source1,omitempty"`
-}
-
-// PremiumOutrightRowRefsSource1 is a JSON object of the API.
-type PremiumOutrightRowRefsSource1 struct {
-	EventID   *int64 `json:"eventId,omitempty"`
-	MeetingID *int64 `json:"meetingId,omitempty"`
-	RaceID    *int64 `json:"raceId,omitempty"`
-	HorseID   *int64 `json:"horseId,omitempty"`
-}
-
-// A racing meeting and its races.
-type PremiumMeeting struct {
-	ID int64 `json:"id"`
-	// The sport, as a short reference.
-	Sport PremiumSportRef `json:"sport"`
-	Name  string          `json:"name"`
-	// Region or country in the source's spelling. No entry has one at present, so filtering by `region` finds nothing.
-	Region *string `json:"region"`
-	// UTC day on which the meeting's first race goes off. The source does not date meetings so far, so we make one from the races at a course that lie close together in time.
-	Date string `json:"date"`
-	// Ground condition as printed ("Good"). Not supplied by the source so far, hence null for now.
-	Going *string `json:"going"`
-	// Track surface as printed ("Turf", "All Weather"). Not supplied by the source so far, hence null for now.
-	Surface *string `json:"surface"`
-	// The meeting's races, in running order.
-	Races []PremiumRaceRef `json:"races"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumMeetingRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-}
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumMeetingRefs struct {
-	Source1 *PremiumMeetingRefsSource1 `json:"source1,omitempty"`
-}
-
-// PremiumMeetingRefsSource1 is a JSON object of the API.
-type PremiumMeetingRefsSource1 struct {
-	EventID   *int64 `json:"eventId,omitempty"`
-	MeetingID *int64 `json:"meetingId,omitempty"`
-	RaceID    *int64 `json:"raceId,omitempty"`
-	HorseID   *int64 `json:"horseId,omitempty"`
-}
-
-// A race as it appears inside its meeting.
-type PremiumRaceRef struct {
-	ID int64 `json:"id"`
-	// Race number within the meeting.
-	Number *int64  `json:"number"`
-	Name   *string `json:"name"`
-	// Planned off time, ISO 8601 in UTC.
-	OffAt *string `json:"offAt"`
-	// One of scheduled, off (under way), finished or abandoned.
-	Status PremiumRaceRefStatus `json:"status"`
-}
-
-// One of scheduled, off (under way), finished or abandoned.
-type PremiumRaceRefStatus string
-
-const (
-	PremiumRaceRefStatusScheduled PremiumRaceRefStatus = "scheduled"
-	PremiumRaceRefStatusOff       PremiumRaceRefStatus = "off"
-	PremiumRaceRefStatusFinished  PremiumRaceRefStatus = "finished"
-	PremiumRaceRefStatusAbandoned PremiumRaceRefStatus = "abandoned"
-)
-
-// A race card with runners, markets and status.
-type PremiumRace struct {
-	ID int64 `json:"id"`
-	// Id of the meeting.
-	MeetingID int64 `json:"meetingId"`
-	// Race number within the meeting.
-	Number *int64  `json:"number"`
-	Name   *string `json:"name"`
-	// Planned off time, ISO 8601 in UTC.
-	OffAt *string `json:"offAt"`
-	// Distance as printed ("1m 2f", "1200m").
-	Distance *string `json:"distance"`
-	// Race class as printed.
-	RaceClass *string `json:"raceClass"`
-	// One of scheduled, off (under way), finished or abandoned.
-	Status PremiumRaceStatus `json:"status"`
-	// Each-way terms as printed; null when the race is win only, or when the fraction is missing.
-	EachWay *PremiumEachWay `json:"eachWay"`
-	// The source's written preview, if it supplies one.
-	Preview *string `json:"preview"`
-	// The runners; their prices are inside `markets`.
-	Runners []PremiumRunner `json:"runners"`
-	// Win / Each Way, Place, Forecast … as the source lists them.
-	Markets []PremiumMarket `json:"markets"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumRaceRefs `json:"refs,omitempty"`
-	// Time of the last change we saw at the source, ISO 8601 in UTC.
-	UpdatedAt string `json:"updatedAt"`
-}
-
-// One of scheduled, off (under way), finished or abandoned.
-type PremiumRaceStatus string
-
-const (
-	PremiumRaceStatusScheduled PremiumRaceStatus = "scheduled"
-	PremiumRaceStatusOff       PremiumRaceStatus = "off"
-	PremiumRaceStatusFinished  PremiumRaceStatus = "finished"
-	PremiumRaceStatusAbandoned PremiumRaceStatus = "abandoned"
-)
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumRaceRefs struct {
-	Source1 *PremiumRaceRefsSource1 `json:"source1,omitempty"`
-}
-
-// PremiumRaceRefsSource1 is a JSON object of the API.
-type PremiumRaceRefsSource1 struct {
-	EventID   *int64 `json:"eventId,omitempty"`
-	MeetingID *int64 `json:"meetingId,omitempty"`
-	RaceID    *int64 `json:"raceId,omitempty"`
-	HorseID   *int64 `json:"horseId,omitempty"`
-}
-
-// A single runner on a race card.
-type PremiumRunner struct {
-	// Id of this entry in the race.
-	ID int64 `json:"id"`
-	// Id of the animal; it stays the same from race to race when the source identifies it.
-	HorseID *int64 `json:"horseId"`
-	Name    string `json:"name"`
-	// Saddle cloth or trap number.
-	SaddleNumber *int64 `json:"saddleNumber"`
-	// Stall, i.e. the draw.
-	Stall *int64 `json:"stall"`
-	// Jockey or driver as printed.
-	Jockey *string `json:"jockey"`
-	// Trainer as printed.
-	Trainer *string `json:"trainer"`
-	// Age, in years.
-	Age *int64 `json:"age"`
-	// Weight as printed ("9-7").
-	Weight *string `json:"weight"`
-	// Recent form as printed ("x4713").
-	Form *string `json:"form"`
-	// Runs and placings over the career. The source does not supply them so far, hence null for now.
-	Record *PremiumRunnerRecord `json:"record"`
-	// Runs and placings at this course over this distance. The source does not supply them so far, hence null for now.
-	CourseDistanceRecord *PremiumRunnerCourseDistanceRecord `json:"courseDistanceRecord"`
-	// Description as printed ("Bay - Gelding").
-	Description *string `json:"description"`
-	// Silks image, served from our CDN. We hold no copies yet, hence null for now.
-	SilkURL *string `json:"silkUrl"`
-	// Runner, non-runner or withdrawn.
-	Status PremiumRunnerStatus `json:"status"`
-	// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-	Refs *PremiumRunnerRefs `json:"refs,omitempty"`
-}
-
-// PremiumRunnerRecord is a JSON object of the API.
-type PremiumRunnerRecord struct {
-	Runs    int64 `json:"runs"`
-	Wins    int64 `json:"wins"`
-	Seconds int64 `json:"seconds"`
-	Thirds  int64 `json:"thirds"`
-}
-
-// PremiumRunnerCourseDistanceRecord is a JSON object of the API.
-type PremiumRunnerCourseDistanceRecord struct {
-	Runs    int64 `json:"runs"`
-	Wins    int64 `json:"wins"`
-	Seconds int64 `json:"seconds"`
-	Thirds  int64 `json:"thirds"`
-}
-
-// Runner, non-runner or withdrawn.
-type PremiumRunnerStatus string
-
-const (
-	PremiumRunnerStatusRunner    PremiumRunnerStatus = "runner"
-	PremiumRunnerStatusNonRunner PremiumRunnerStatus = "nonRunner"
-	PremiumRunnerStatusWithdrawn PremiumRunnerStatus = "withdrawn"
-)
-
-// The odds source's own identifiers, grouped by source; `source1` is the source in use today. Left out when the source supplies none or references are switched off.
-type PremiumRunnerRefs struct {
-	Source1 *PremiumRunnerRefsSource1 `json:"source1,omitempty"`
-}
-
-// PremiumRunnerRefsSource1 is a JSON object of the API.
-type PremiumRunnerRefsSource1 struct {
-	EventID   *int64 `json:"eventId,omitempty"`
-	MeetingID *int64 `json:"meetingId,omitempty"`
-	RaceID    *int64 `json:"raceId,omitempty"`
-	HorseID   *int64 `json:"horseId,omitempty"`
-}
-
-// A race's placings and the dividends published for it.
-type PremiumRaceResult struct {
-	// Id of the race.
-	RaceID int64 `json:"raceId"`
-	// The placings as officially published.
-	Placings []PremiumRaceResultPlacings `json:"placings"`
-	// Dividends as published; null when there are none.
-	Dividends []PremiumRaceResultDividends `json:"dividends"`
-}
-
-// PremiumRaceResultPlacings is a JSON object of the API.
-type PremiumRaceResultPlacings struct {
-	RunnerID      int64         `json:"runnerId"`
-	Position      *int64        `json:"position"`
-	StartingPrice *PremiumPrice `json:"startingPrice"`
-}
-
-// PremiumRaceResultDividends is a JSON object of the API.
-type PremiumRaceResultDividends struct {
-	Market     string `json:"market"`
-	Selections string `json:"selections"`
-	Payout     string `json:"payout"`
-}
-
 // The server sends this frame first, as soon as the connection opens.
 type WsWelcome struct {
 	Type string `json:"type"`
@@ -7008,7 +6438,7 @@ type WsDelta struct {
 	Changes FixturePatch `json:"changes"`
 }
 
-// On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}): the channel’s set gained a fixture — after kick-off, or when the server first sees it. The frame carries the complete Fixture, exactly as a snapshot would contain it. Append it to your list and apply subsequent deltas to it. fixture:{id} channels never receive this frame.
+// On the four list channels (livescores, sport:{slug}, league:{id}, team:{id}): the channel’s set gained a fixture — after kick-off, or when the server first sees it. The frame carries the complete Fixture, exactly as a snapshot would contain it. Put it in your list, over your own copy in case you hold one, and apply subsequent deltas to it. fixture:{id} channels never receive this frame.
 type WsFixture struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7054,7 +6484,7 @@ type WsRestored struct {
 	Sport string `json:"sport"`
 }
 
-// Confirms a subscribe. It follows the frames of a `lastSeq` replay, answers a second subscribe to a channel you already hold, and, for the scout and premium odds channels, is always the first of a pair: every state delivery there (subscribe, resync, or a gap beyond replay) is this frame immediately followed by a `scoutSnapshot` or `premiumOddsSnapshot` that has no seq and is valid at this frame's seq.
+// Confirms a subscribe. It follows the frames of a `lastSeq` replay, answers a second subscribe to a channel you already hold, and, for the scout channels, is always the first of a pair: every state delivery there (subscribe, resync, or a gap beyond replay) is this frame immediately followed by a `scoutSnapshot` that has no seq and is valid at this frame's seq.
 type WsSubscribed struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7268,7 +6698,7 @@ type WsRaceResults struct {
 	Results []RaceResult `json:"results"`
 }
 
-// On odds:{fixtureId}: prices have moved. The main market, which is the result in football and the winner in tennis and volleyball, follows the source’s live odds feed within roughly a second. Everything else (the other markets, suspensions, newly added markets, settlement flags) is read again over REST: every 30 s during the match and every 2 minutes ahead of it, or every 10 or 30 minutes ahead of it while many fixtures are being followed. A short suspension can fall between two reads; Premium odds carry suspensions live. Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
+// On odds:{fixtureId}: prices have moved. The main market, which is the result in football and the winner in tennis and volleyball, follows within roughly a second. In basketball and ice hockey during play, prices and suspensions go out the moment we get them, provided the bookmaker’s live prices reach us. A line that moves shows as two markets there: the former one with `suspended` true, the new one added. After a break in those live prices, a market whose regular prices are built on another margin may keep to them, one read every 30 s, up to its end. Whatever is left (all other prices, suspensions and new markets, plus the settlement flags) is read every 30 s during the match and every 2 minutes ahead of it, or every 10 or 30 minutes ahead of it while many fixtures are being followed. Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
 type WsOdds struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7284,8 +6714,12 @@ type WsOdds struct {
 	UpdatedAt string `json:"updatedAt"`
 	// Markets that changed, each sent in FULL with all its choices. Swap out your market with the matching `key`, or add it if you do not have one yet.
 	Markets []OddsMarket `json:"markets"`
-	// Keys of markets the bookmaker has withdrawn (for example a handicap line that moved, or a closed market). Remove them from your copy.
+	// Keys of markets that have left the list: a line the bookmaker gave up, a closed market, or a line that we had added. Remove them from your copy.
 	Removed []string `json:"removed"`
+	// The present `stale` of the fixture. Every frame has it, so copy it over. If `markets` and `removed` are both empty, the frame is only about this field and `staleSince`.
+	Stale bool `json:"stale"`
+	// The present `staleSince` of the fixture, to be copied the same way; null as long as nothing is stale.
+	StaleSince *string `json:"staleSince"`
 }
 
 // On tracking:{fixtureId}: one new position of the live ball track — about 14 a minute of football play, about one per tennis shot — sent as the source records it ([Update times](/docs/freshness/) has the delay behind play); football frames carry the side in possession. Add it to the end of the ball list you got with the snapshot.
@@ -7318,7 +6752,7 @@ const (
 	WsBallSportBaseball         WsBallSport = "baseball"
 )
 
-// On tracking:{fixtureId}: one more tracked event. Tennis sends each serve, point, ball position and player position live. Football sends, live and about 12 to 18 a minute, its goals, shots, cards, substitutions, set pieces and the flow-of-play types (possessionChange, flowAttack, flowDangerousAttack, flowBallSafe), in some competitions the passes too, later than the rest; other details come with the post-match read. Basketball events come mostly in that burst. Keep events keyed by key; receiving a key you already have means the same event again.
+// On tracking:{fixtureId}: one more tracked event. Tennis sends each serve, point, ball position and player position live. Football sends, live and about 12 to 18 a minute, its goals, shots, cards, substitutions, set pieces and the flow-of-play types (possessionChange, flowAttack, flowDangerousAttack, flowBallSafe), in some competitions the passes too, later than the rest but mostly within two minutes of play; the post-match read may add events and correct them. Basketball events come mostly in that burst. Keep events keyed by key; receiving a key you already have means the same event again.
 type WsTrackedEvent struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -7536,206 +6970,6 @@ type WsError struct {
 	// Server timestamp in Unix milliseconds.
 	Ts int64 `json:"ts"`
 }
-
-// Premium odds channels: the full state of the channel, sent after subscribing and after a resync instead of a snapshot frame. It follows the `subscribed` frame at that frame's seq and has no seq itself; the next frame carries seq + 1. Throw away what you held for the channel and use this. Remember the seq of that `subscribed` frame as your last seq, since a reconnect passes it as `lastSeq`. A `lastSeq` replay delivers no snapshot, because the replayed frames already bring you current. On premiumOdds:live and premiumOdds:live:{sport} each event's `headline` holds up to three of its main in-play markets.
-type WsPremiumOddsSnapshot struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// On premiumOdds:live and premiumOdds:live:{sport}: `{ events }`, each event in play with its headline markets. On premiumOdds:event:{id}: `{ event, markets, streaming }`, or null once the event no longer exists.
-	Data json.RawMessage `json:"data"`
-}
-
-// Sent on premiumOdds:event:{id}, and on premiumOdds:live and premiumOdds:live:{sport} for headline markets of an event in play. Prices, lines or states of some selections of a market moved. Write those fields onto the selections you hold; a selection whose line moved keeps its id. If a line moves, the new line and the new price may come in two frames, about a second apart at most.
-type WsPremiumPrice struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-	// The selections that moved; each entry lists all four fields no matter which one changed. Locate a selection by `marketId` and `selectionId`. The frame has no `updatedAt`, so use REST for a selection's.
-	Changes []WsPremiumPriceChanges `json:"changes"`
-}
-
-// WsPremiumPriceChanges is a JSON object of the API.
-type WsPremiumPriceChanges struct {
-	SelectionID int64                  `json:"selectionId"`
-	Price       PremiumPrice           `json:"price"`
-	Line        *string                `json:"line"`
-	Status      PremiumSelectionStatus `json:"status"`
-}
-
-// Sent on premiumOdds:event:{id}, and on the live channels for headline markets of an in-play event. A market appeared, or its name, columns or selections changed. It carries the ENTIRE market: insert or replace under `market.id` (on live channels, inside the `headline` of the event named by `eventId`). On those channels it is also the way a market enters an event's headline.
-type WsPremiumMarket struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// The complete market.
-	Market PremiumMarket `json:"market"`
-}
-
-// Sent on premiumOdds:event:{id}, and on the live channels for headline markets of an event in play. A market as a whole was suspended, reopened or closed; set its status. Closed means the market is not offered any more: show it as closed or delete it. When an event enters play, ends or is removed, every market it had before the start receives one such frame with closed. A market left with no open or suspended selection stays listed for a brief grace period, then departs through one closed frame, and reappears in full as `market` if selections come back. The frame also comes with `suspended` when the last price of the market that was open is suspended or disappears, and with `open` as soon as one can be taken again.
-type WsPremiumMarketStatus struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-	// State of the market: see PremiumMarketStatus.
-	Status PremiumMarketStatus `json:"status"`
-}
-
-// Sent on premiumOdds:live and premiumOdds:live:{sport}. A market dropped out of the event's `headline`: a stronger main market overtook it, it closed, or it is no longer served. Take it out of that event's headline; premiumOdds:event:{id} may still list it. That channel gets no such frame at present: a market the source stops listing shows up there as `marketStatus` closed, and you can handle it alike.
-type WsPremiumMarketRemoved struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-}
-
-// Sent on premiumOdds:event:{id}, and on the live channels for headline markets of an event in play. A selection was dropped from its market; delete it there.
-type WsPremiumSelectionRemoved struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Id of the market.
-	MarketID int64 `json:"marketId"`
-	// Id of the selection.
-	SelectionID int64 `json:"selectionId"`
-}
-
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event's state moved: copy over the keys present (a null stores null) and leave absent ones alone. `fixtureId` can travel by itself when an event is first tied to one of our fixtures. When an event leaves play, its `eventRemoved` goes out first and this frame (phase ended or removed) straight after; on the live channels, ignore event frames for an event you have dropped.
-type WsPremiumEventState struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Where the event stands: see PremiumEventPhase.
-	Phase *PremiumEventPhase `json:"phase,omitempty"`
-	// Status text as printed.
-	StatusText *string `json:"statusText,omitempty"`
-	// The score.
-	Score *PremiumScore `json:"score,omitempty"`
-	// The clock.
-	Clock *PremiumClock `json:"clock,omitempty"`
-	// Planned start time.
-	StartsAt *string `json:"startsAt,omitempty"`
-	// The fixture of ours the event is tied to now; null if the tie was cut, which can occur in any sport (sides or start did not fit, the event gave way to the one its match is run under, or the competitors’ names that made the link stopped matching). A cut or moved tie is announced earlier by `eventUnlinked`, naming the fixture left behind.
-	FixtureID *int64 `json:"fixtureId,omitempty"`
-	// Accompanies `fixtureId`. True when the event's home side is the away side of our fixture, and vice versa (only when the names of both sides and the start settle it beyond doubt): flip its sides and scores, the columns "1" and "2", and any selection named after a side, to present them in our fixture's orientation. Absent or false in other cases, an event with undecided names among them; the event's own sides, scores and selections are never reordered.
-	SidesSwapped *bool `json:"sidesSwapped,omitempty"`
-	// How much of the event's market list is held now (see `coverage` on the event).
-	Coverage *PremiumCoverage `json:"coverage,omitempty"`
-	// Id of the event that carries this match from now on; it comes right behind the `eventRemoved` that names the same id (see `replacedBy` on the event). A null undoes it: the event stands by itself once more and `market` frames bring its markets back.
-	ReplacedBy *int64 `json:"replacedBy,omitempty"`
-}
-
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event entered play. Its `headline` is empty in this frame; headline markets arrive afterwards as `market` frames. On the live channels add the event to your list. On premiumOdds:event:{id}, adopt its fields as the event's state and keep the markets you hold.
-type WsPremiumEventAdded struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// The event that began (a PremiumLiveEvent; empty headline).
-	Event PremiumLiveEvent `json:"event"`
-}
-
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event left play, either by ending or because the source no longer lists it, or it dropped off the lists before its match. On the live channels take it off your list; premiumOdds:event:{id} stays open, and an `eventState` carrying the new `phase` normally comes next. One form carries `replacedBy` (any sport): the match of a pre-match event is listed twice, so shortly after the start this frame goes out a single time and the event’s markets are closed through `marketStatus`; carry on with `premiumOdds:event:{replacedBy}`. A live channel never had such an event, which leaves nothing to take off there. On premiumOdds:event:{id} alone, it is sent once for an event with nothing on offer that leaves the lists before its start (see `marketCount` on the event). No `eventState` comes after that one: the event keeps `phase` prematch and can still be read by id. A later `market` frame, or an `eventState` that moves `startsAt` back, tells you it is on the lists again.
-type WsPremiumEventRemoved struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// Either it ended, or it is no longer listed: the source stopped listing it, or we withdrew it in favour of the event that runs the match (`replacedBy` is then set), or it has nothing on offer before its match.
-	Reason WsPremiumEventRemovedReason `json:"reason"`
-	// Set when we closed a pre-match event because the source lists its match a second time and play goes on under that other event, whose id this is; it can occur in any sport and is absent otherwise. The closed event has `phase` removed, all its markets closed and no place in the lists, yet its id and its price history stay readable. Read prices from the event this points to.
-	ReplacedBy *int64 `json:"replacedBy,omitempty"`
-}
-
-// Either it ended, or it is no longer listed: the source stopped listing it, or we withdrew it in favour of the event that runs the match (`replacedBy` is then set), or it has nothing on offer before its match.
-type WsPremiumEventRemovedReason string
-
-const (
-	WsPremiumEventRemovedReasonEnded   WsPremiumEventRemovedReason = "ended"
-	WsPremiumEventRemovedReasonRemoved WsPremiumEventRemovedReason = "removed"
-)
-
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. In play, the event's feed went silent (`stale: true`) or resumed (`stale: false`), one frame per change, also when only this event falls silent while its match goes on; an event can turn stale repeatedly. Before the start (premiumOdds:event:{id} only) it says that the event's prices are overdue for a refresh (`stale: true`) or have been refreshed (`stale: false`). When refreshes were due and no event got one for some 10 minutes, every event before its start gets `stale: true`; `stale: false` follows with the refresh of its own prices or, if it missed none of its scheduled refreshes, about 10 minutes after the source is back; if a stale pre-match event enters play, it receives `stale: false`, unless it is also stale once in play. Store `stale` and `staleSince` on the event. Should an event leave play while stale, no closing `stale: false` follows; `eventRemoved` ends it. A market's own `stale` never travels in this frame; read it over REST. Prices remain as the source last showed them and we suspend no market on this account.
-type WsPremiumEventStale struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the event.
-	EventID int64 `json:"eventId"`
-	// true: in play, the source sends no fresh data for the event; before the start, its prices are overdue for a refresh. false: fresh again.
-	Stale bool `json:"stale"`
-	// While stale: in play, the moment the silence began (our last received change for the event, or, if none came since, when we started watching it); before the start, since when its prices have been overdue. null when not stale.
-	StaleSince *string `json:"staleSince"`
-}
-
-// Sent on premiumOdds:event:{id}, premiumOdds:live and premiumOdds:live:{sport}. The event is no longer one of fixture `fixtureId`'s: a client that files premium odds under our fixtures should remove the event with its markets and prices from that fixture, since they never belonged to it. Any sport can send it. An `eventState` with the new `fixtureId` (null if none) follows immediately. The event stays what it was: channel, markets and the REST read of the event keep working.
-type WsPremiumEventUnlinked struct {
-	Type    string `json:"type"`
-	Channel string `json:"channel"`
-	// Previous seq + 1 on this channel.
-	Seq int64 `json:"seq"`
-	// Server time, Unix milliseconds.
-	Ts int64 `json:"ts"`
-	// Id of the premium odds event.
-	EventID int64 `json:"eventId"`
-	// The fixture of ours the event no longer belongs to.
-	FixtureID int64 `json:"fixtureId"`
-	// `unlinked`: the tie no longer stands, because the sides or the start did not fit the fixture, because the event gave way to the one its match is run under (`replacedBy`), or because a boxing or MMA name match stopped holding. `moved`: a different fixture has the event now.
-	Reason WsPremiumEventUnlinkedReason `json:"reason"`
-}
-
-// `unlinked`: the tie no longer stands, because the sides or the start did not fit the fixture, because the event gave way to the one its match is run under (`replacedBy`), or because a boxing or MMA name match stopped holding. `moved`: a different fixture has the event now.
-type WsPremiumEventUnlinkedReason string
-
-const (
-	WsPremiumEventUnlinkedReasonUnlinked WsPremiumEventUnlinkedReason = "unlinked"
-	WsPremiumEventUnlinkedReasonMoved    WsPremiumEventUnlinkedReason = "moved"
-)
 
 // One of the two sides in a fixture.
 type Side string
@@ -8353,7 +7587,7 @@ const (
 	IncidentTypeCard IncidentType = "card"
 	// A substitution in which playerIn comes on for playerOut.
 	IncidentTypeSubstitution IncidentType = "substitution"
-	// A period row. With `live` false it marks the end of a period: `period` names the period just finished. The period currently being played also has one, the source’s own marker, with `live` true: it is the last row of the list, its `minute` is where that period is due to end, and the ended row replaces it once the period is over (rally sports such as volleyball get none). `text` holds the scoreboard label (FT, HT, Q2, 2. set, 3rd period, …). The scores show the match score at that moment — for volleyball, table tennis and badminton the sets won so far; the points inside each set are given by /points and by the fixture’s `periods`.
+	// A period row. With `live` false it marks the end of a period: `period` names the period just finished. The period currently being played also has one, the source’s own marker, with `live` true: it is the last row of the list, its `minute` is where that period is due to end, and the ended row replaces it once the period is over (rally sports such as volleyball get none). `text` holds the scoreboard label (FT, HT, Q2, 2. set, 3rd Period, …). The scores show the match score at that moment — for volleyball, table tennis and badminton the sets won so far; the points inside each set are given by /points and by the fixture’s `periods`.
 	IncidentTypePeriod IncidentType = "period"
 	// Announcement of added time: `addedMinute` extra minutes following `minute`.
 	IncidentTypeInjuryTime IncidentType = "injuryTime"
@@ -9411,6 +8645,24 @@ const (
 	TeamOfTheWeekPeriodKindOther TeamOfTheWeekPeriodKind = "other"
 )
 
+// Which statistic a weekly performers list ranks.
+type WeeklyPerformerCategoryName string
+
+const (
+	// Yards gained by passing.
+	WeeklyPerformerCategoryNamePassingYards WeeklyPerformerCategoryName = "passingYards"
+	// Yards gained by rushing.
+	WeeklyPerformerCategoryNameRushingYards WeeklyPerformerCategoryName = "rushingYards"
+	// Yards gained as a receiver.
+	WeeklyPerformerCategoryNameReceivingYards WeeklyPerformerCategoryName = "receivingYards"
+	// Touchdowns scored by the player in person, whether by a run, a catch or a return. A quarterback gets no credit here for passes that end in one.
+	WeeklyPerformerCategoryNameTouchdowns WeeklyPerformerCategoryName = "touchdowns"
+	// Sacks; two players who share one get 0.5 each.
+	WeeklyPerformerCategoryNameSacks WeeklyPerformerCategoryName = "sacks"
+	// Solo and assisted tackles together.
+	WeeklyPerformerCategoryNameTackles WeeklyPerformerCategoryName = "tackles"
+)
+
 // Something a player is notably good or weak at.
 type PlayerCharacteristic string
 
@@ -9623,7 +8875,7 @@ const (
 	OddsSettlementLose OddsSettlement = "lose"
 	// The result landed right on a whole line (3 goals against a line of 3, or a level handicap), so the stake goes back (`winning` false).
 	OddsSettlementPush OddsSettlement = "push"
-	// The market’s own rule cancels the bet, as when a draw-no-bet match is drawn: the stake comes back (`winning` false).
+	// The market’s own rule cancels the bet, as when a draw-no-bet match is drawn or a basketball quarter or half with a two-way winner ends level: the stake comes back (`winning` false).
 	OddsSettlementVoid OddsSettlement = "void"
 	// A quarter line (±0.25, ±0.75): half the stake wins at the price and the other half is returned (`winning` true).
 	OddsSettlementHalfWin OddsSettlement = "halfWin"
@@ -10687,7 +9939,7 @@ const (
 	WsErrorCodeBadFrame WsErrorCode = "bad_frame"
 	// The channel name is not one we offer, or its sport slug is unknown.
 	WsErrorCodeUnknownChannel WsErrorCode = "unknown_channel"
-	// Your plan’s tier does not include this channel, or a widget key (pk_live_…) asked for an odds or premiumOdds channel, which only your secret API key opens, from your server.
+	// Your plan’s tier does not include this channel, or a widget key (pk_live_…) asked for an odds channel, which only your secret API key opens, from your server.
 	WsErrorCodeChannelForbidden WsErrorCode = "channel_forbidden"
 	// league:{id} refers to a league id DataSportsAPI never issued (take ids from /v2/leagues or from a fixture’s league). The REST API returns 404 not_found for the same id.
 	WsErrorCodeUnknownLeague WsErrorCode = "unknown_league"
@@ -10707,77 +9959,12 @@ const (
 	WsErrorCodeSnapshotFailed WsErrorCode = "snapshot_failed"
 	// This connection sent over 60 frames within 10 seconds; further frames are discarded until the window resets. The same code comes when you sent over 60 frames (or 16 KB in all) ahead of `welcome`; `message` then gives the number of trailing frames you have to send again.
 	WsErrorCodeRateLimited WsErrorCode = "rate_limited"
-	// A premiumOdds channel was requested without the premium odds entitlement: the plan lacks it, or the entitlement lapsed (the channel is then left too).
-	WsErrorCodeEntitlementRequired WsErrorCode = "entitlement_required"
-	// premiumOdds:event:{id} names an event id we never issued.
-	WsErrorCodeUnknownPremiumEvent WsErrorCode = "unknown_premium_event"
-)
-
-// State of a selection, as the source flags it.
-type PremiumSelectionStatus string
-
-const (
-	// Has a price and can be taken.
-	PremiumSelectionStatusOpen PremiumSelectionStatus = "open"
-	// Listed, but the source has suspended it.
-	PremiumSelectionStatusSuspended PremiumSelectionStatus = "suspended"
-	// Withdrawn; there is no price.
-	PremiumSelectionStatusWithdrawn PremiumSelectionStatus = "withdrawn"
-	// Dropped from the listing.
-	PremiumSelectionStatusRemoved PremiumSelectionStatus = "removed"
-)
-
-// State of a market.
-type PremiumMarketStatus string
-
-const (
-	// Open: one or more of its prices can be taken.
-	PremiumMarketStatusOpen PremiumMarketStatus = "open"
-	// Suspended, either as a whole or because not one of its prices is open.
-	PremiumMarketStatusSuspended PremiumMarketStatus = "suspended"
-	// Closed, or dropped from the listing.
-	PremiumMarketStatusClosed PremiumMarketStatus = "closed"
-)
-
-// Phase of an event.
-type PremiumEventPhase string
-
-const (
-	// Has not begun.
-	PremiumEventPhasePrematch PremiumEventPhase = "prematch"
-	// Being played.
-	PremiumEventPhaseInplay PremiumEventPhase = "inplay"
-	// Finished.
-	PremiumEventPhaseEnded PremiumEventPhase = "ended"
-	// The source stopped listing it.
-	PremiumEventPhaseRemoved PremiumEventPhase = "removed"
-)
-
-// How much of an event's market list we hold before it starts. It does not describe how current the prices are.
-type PremiumCoverage string
-
-const (
-	// We hold only the event's main lines.
-	PremiumCoverageMain PremiumCoverage = "main"
-	// We hold the event's whole market list.
-	PremiumCoverageFull PremiumCoverage = "full"
-)
-
-// Whether a market belongs to the pre-match or the in-play offer.
-type PremiumMarketPhase string
-
-const (
-	// Belongs to the pre-match offer.
-	PremiumMarketPhasePrematch PremiumMarketPhase = "prematch"
-	// Belongs to the in-play offer.
-	PremiumMarketPhaseInplay PremiumMarketPhase = "inplay"
+	// You asked for a premiumOdds channel. Premium odds ended on 27 December 2026 and no key opens these channels any longer; a connection that still held one was taken off it (first `unsubscribed`, then this error). Its other channels carry on, and so does the connection. For live odds use odds:{id}.
+	WsErrorCodePremiumOddsEnded WsErrorCode = "premium_odds_ended"
 )
 
 // periodN: Regulation period number N. What a period is depends on the sport: a half in football, rugby, handball, futsal, minifootball and bandy; a quarter in basketball, American football, water polo and aussie rules; a period in ice hockey and floorball; a set in tennis, volleyball, table tennis, badminton and padel; an inning in baseball; a round in combat sports; a map / game in esports; a leg / frame block in darts and snooker. inningN: Cricket only: innings number N. extra1: Football and futsal: the opening half of extra time. extra2: Football and futsal: the closing half of extra time. overtime: Every overtime period summed into one value (American football, basketball, handball, ice hockey, water polo, …), as used by scores, status.period and incidents. In baseball it holds the runs scored in extra innings, and only when the source provides no inning-by-inning split (period10, …). overtimeN: Overtime number N, where the source numbers them separately: in match statistics, in play by play and on ice hockey shots. A single overtime is still overtime1, and a basketball game that needs two has overtime1 and overtime2. Scores, status.period and incidents keep the combined `overtime`. penalties: The penalty shoot-out, which appears only as a `status.period` value; its score is kept in ScoreSide.penalties, not under a `periods` key.
 type PeriodKey string
-
-// A fixture's premium odds: the one linked event with its markets, or, when several events are linked, their list and all their markets.
-type PremiumFixtureMarkets json.RawMessage
 
 // A season export (Business and up). Poll it until status is ready or failed.
 type Export struct {
@@ -12661,7 +11848,7 @@ type LeaguesRoundsResponse struct {
 	Meta *LeaguesRoundsMeta `json:"meta,omitempty"`
 }
 
-// season, count; for a round also round, slug, prefix; for a type also type, page, hasNextPage; historyFrom if older fixtures were dropped; truncated and hint appear when no further page is served although the list may continue
+// count; season, except for a league that has none; for a round also round, slug, prefix; for a type also type, page, hasNextPage; historyFrom if older fixtures were dropped; truncated and hint appear when no further page is served although the list may continue
 type LeaguesFixturesMeta struct {
 	Season      *int64  `json:"season,omitempty"`
 	Round       *int64  `json:"round,omitempty"`
@@ -13047,6 +12234,42 @@ type LeaguesTeamOfTheWeekResponse struct {
 	Meta *LeaguesTeamOfTheWeekMeta `json:"meta,omitempty"`
 }
 
+// season, count
+type LeaguesWeeklyPerformerRoundsMeta struct {
+	Season *int64 `json:"season,omitempty"`
+	Count  *int64 `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media         *string  `json:"media,omitempty"`
+	IgnoredParams []string `json:"ignoredParams,omitempty"`
+}
+
+// LeaguesWeeklyPerformerRoundsResponse is the envelope GET /v2/leagues/{id}/weekly-performers/rounds answers with.
+type LeaguesWeeklyPerformerRoundsResponse struct {
+	// Data is the answer itself.
+	Data []WeeklyPerformerRound `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *LeaguesWeeklyPerformerRoundsMeta `json:"meta,omitempty"`
+}
+
+// season, round and slug (those of the round returned), count (lists)
+type LeaguesWeeklyPerformersMeta struct {
+	Season *int64  `json:"season,omitempty"`
+	Round  *int64  `json:"round,omitempty"`
+	Slug   *string `json:"slug,omitempty"`
+	Count  *int64  `json:"count,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media         *string  `json:"media,omitempty"`
+	IgnoredParams []string `json:"ignoredParams,omitempty"`
+}
+
+// LeaguesWeeklyPerformersResponse is the envelope GET /v2/leagues/{id}/weekly-performers answers with.
+type LeaguesWeeklyPerformersResponse struct {
+	// Data is the answer itself.
+	Data WeeklyPerformers `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *LeaguesWeeklyPerformersMeta `json:"meta,omitempty"`
+}
+
 // count
 type LeaguesFeaturedFixturesMeta struct {
 	Count *int64 `json:"count,omitempty"`
@@ -13280,7 +12503,7 @@ type RacesSessionsResponse struct {
 	Meta *RacesSessionsMeta `json:"meta,omitempty"`
 }
 
-// race, session (the one returned, or null for the table of the race as a whole), count
+// race, session (the one returned; null for the table of the race as a whole, or for a finished rally without a final table), count
 type RacesResultsMeta struct {
 	Race    *int64 `json:"race,omitempty"`
 	Session *int64 `json:"session,omitempty"`
@@ -13754,364 +12977,6 @@ type OddsListResponse struct {
 	Meta *OddsListMeta `json:"meta,omitempty"`
 }
 
-// PremiumSportsMeta is the meta object of a premium.sports answer.
-type PremiumSportsMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumSportsResponse is the envelope GET /v2/premium-odds/sports answers with.
-type PremiumSportsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumSport `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumSportsMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order)
-type PremiumCompetitionsMeta struct {
-	Limit      *int64  `json:"limit,omitempty"`
-	Count      *int64  `json:"count,omitempty"`
-	NextCursor *string `json:"nextCursor,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumCompetitionsResponse is the envelope GET /v2/premium-odds/competitions answers with.
-type PremiumCompetitionsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumCompetition `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumCompetitionsMeta `json:"meta,omitempty"`
-}
-
-// PremiumCompetitionMeta is the meta object of a premium.competition answer.
-type PremiumCompetitionMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumCompetitionResponse is the envelope GET /v2/premium-odds/competitions/{id} answers with.
-type PremiumCompetitionResponse struct {
-	// Data is the answer itself.
-	Data PremiumCompetition `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumCompetitionMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages follow id order), historyFrom (present only if rows before your plan's window were left out, giving the first readable day; `count` may then be under `limit` while further pages remain)
-type PremiumEventsMeta struct {
-	Limit       *int64  `json:"limit,omitempty"`
-	Count       *int64  `json:"count,omitempty"`
-	NextCursor  *string `json:"nextCursor,omitempty"`
-	HistoryFrom *string `json:"historyFrom,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventsResponse is the envelope GET /v2/premium-odds/events answers with.
-type PremiumEventsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumEvent `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventsMeta `json:"meta,omitempty"`
-}
-
-// count
-type PremiumLiveEventsMeta struct {
-	Count *int64 `json:"count,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumLiveEventsResponse is the envelope GET /v2/premium-odds/events/live answers with.
-type PremiumLiveEventsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumLiveEvent `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumLiveEventsMeta `json:"meta,omitempty"`
-}
-
-// PremiumEventMeta is the meta object of a premium.event answer.
-type PremiumEventMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventResponse is the envelope GET /v2/premium-odds/events/{id} answers with.
-type PremiumEventResponse struct {
-	// Data is the answer itself.
-	Data PremiumEvent `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventMeta `json:"meta,omitempty"`
-}
-
-// PremiumEventMarketsMeta is the meta object of a premium.eventMarkets answer.
-type PremiumEventMarketsMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventMarketsResponse is the envelope GET /v2/premium-odds/events/{id}/markets answers with.
-type PremiumEventMarketsResponse struct {
-	// Data is the answer itself.
-	Data PremiumEventMarkets `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventMarketsMeta `json:"meta,omitempty"`
-}
-
-// PremiumEventMarketMeta is the meta object of a premium.eventMarket answer.
-type PremiumEventMarketMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventMarketResponse is the envelope GET /v2/premium-odds/events/{id}/markets/{marketId} answers with.
-type PremiumEventMarketResponse struct {
-	// Data is the answer itself.
-	Data PremiumMarket `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventMarketMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order), archivedBefore (ISO time or null: points older than this come from our archive)
-type PremiumEventHistoryMeta struct {
-	Limit          *int64  `json:"limit,omitempty"`
-	Count          *int64  `json:"count,omitempty"`
-	NextCursor     *string `json:"nextCursor,omitempty"`
-	ArchivedBefore *string `json:"archivedBefore,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventHistoryResponse is the envelope GET /v2/premium-odds/events/{id}/history answers with.
-type PremiumEventHistoryResponse struct {
-	// Data is the answer itself.
-	Data []PremiumPricePoint `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventHistoryMeta `json:"meta,omitempty"`
-}
-
-// PremiumEventResultMeta is the meta object of a premium.eventResult answer.
-type PremiumEventResultMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumEventResultResponse is the envelope GET /v2/premium-odds/events/{id}/result answers with.
-type PremiumEventResultResponse struct {
-	// Data is the answer itself.
-	Data PremiumEventResult `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumEventResultMeta `json:"meta,omitempty"`
-}
-
-// PremiumFixtureMarketsMeta is the meta object of a premium.fixtureMarkets answer.
-type PremiumFixtureMarketsMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumFixtureMarketsResponse is the envelope GET /v2/premium-odds/fixtures/{id}/markets answers with.
-type PremiumFixtureMarketsResponse struct {
-	// Data is the answer itself.
-	Data PremiumFixtureMarkets `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumFixtureMarketsMeta `json:"meta,omitempty"`
-}
-
-// PremiumMarketTypesMeta is the meta object of a premium.marketTypes answer.
-type PremiumMarketTypesMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumMarketTypesResponse is the envelope GET /v2/premium-odds/market-types answers with.
-type PremiumMarketTypesResponse struct {
-	// Data is the answer itself.
-	Data []PremiumMarketType `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumMarketTypesMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order)
-type PremiumResultsMeta struct {
-	Limit      *int64  `json:"limit,omitempty"`
-	Count      *int64  `json:"count,omitempty"`
-	NextCursor *string `json:"nextCursor,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumResultsResponse is the envelope GET /v2/premium-odds/results answers with.
-type PremiumResultsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumEventResult `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumResultsMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order), historyFrom
-type PremiumOutrightsMeta struct {
-	Limit       *int64  `json:"limit,omitempty"`
-	Count       *int64  `json:"count,omitempty"`
-	NextCursor  *string `json:"nextCursor,omitempty"`
-	HistoryFrom *string `json:"historyFrom,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumOutrightsResponse is the envelope GET /v2/premium-odds/outrights answers with.
-type PremiumOutrightsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumOutrightRow `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumOutrightsMeta `json:"meta,omitempty"`
-}
-
-// PremiumOutrightMeta is the meta object of a premium.outright answer.
-type PremiumOutrightMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumOutrightResponse is the envelope GET /v2/premium-odds/outrights/{id} answers with.
-type PremiumOutrightResponse struct {
-	// Data is the answer itself.
-	Data PremiumOutright `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumOutrightMeta `json:"meta,omitempty"`
-}
-
-// count
-type PremiumRacingMeetingsMeta struct {
-	Count *int64 `json:"count,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumRacingMeetingsResponse is the envelope GET /v2/premium-odds/racing/meetings answers with.
-type PremiumRacingMeetingsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumMeeting `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumRacingMeetingsMeta `json:"meta,omitempty"`
-}
-
-// PremiumRacingMeetingMeta is the meta object of a premium.racingMeeting answer.
-type PremiumRacingMeetingMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumRacingMeetingResponse is the envelope GET /v2/premium-odds/racing/meetings/{id} answers with.
-type PremiumRacingMeetingResponse struct {
-	// Data is the answer itself.
-	Data PremiumMeeting `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumRacingMeetingMeta `json:"meta,omitempty"`
-}
-
-// count
-type PremiumNextRacesMeta struct {
-	Count *int64 `json:"count,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumNextRacesResponse is the envelope GET /v2/premium-odds/racing/races/next answers with.
-type PremiumNextRacesResponse struct {
-	// Data is the answer itself.
-	Data []PremiumRace `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumNextRacesMeta `json:"meta,omitempty"`
-}
-
-// PremiumRaceMeta is the meta object of a premium.race answer.
-type PremiumRaceMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumRaceResponse is the envelope GET /v2/premium-odds/racing/races/{id} answers with.
-type PremiumRaceResponse struct {
-	// Data is the answer itself.
-	Data PremiumRace `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumRaceMeta `json:"meta,omitempty"`
-}
-
-// PremiumRaceResultMeta is the meta object of a premium.raceResult answer.
-type PremiumRaceResultMeta struct {
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumRaceResultResponse is the envelope GET /v2/premium-odds/racing/races/{id}/result answers with.
-type PremiumRaceResultResponse struct {
-	// Data is the answer itself.
-	Data PremiumRaceResult `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumRaceResultMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order)
-type PremiumRaceResultsMeta struct {
-	Limit      *int64  `json:"limit,omitempty"`
-	Count      *int64  `json:"count,omitempty"`
-	NextCursor *string `json:"nextCursor,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumRaceResultsResponse is the envelope GET /v2/premium-odds/racing/results answers with.
-type PremiumRaceResultsResponse struct {
-	// Data is the answer itself.
-	Data []PremiumRaceResult `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumRaceResultsMeta `json:"meta,omitempty"`
-}
-
-// limit, count, nextCursor (null on the final page; pages run in id order), historyFrom
-type PremiumAntepostMeta struct {
-	Limit       *int64  `json:"limit,omitempty"`
-	Count       *int64  `json:"count,omitempty"`
-	NextCursor  *string `json:"nextCursor,omitempty"`
-	HistoryFrom *string `json:"historyFrom,omitempty"`
-	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
-	Media         *string  `json:"media,omitempty"`
-	IgnoredParams []string `json:"ignoredParams,omitempty"`
-}
-
-// PremiumAntepostResponse is the envelope GET /v2/premium-odds/racing/antepost answers with.
-type PremiumAntepostResponse struct {
-	// Data is the answer itself.
-	Data []PremiumOutrightRow `json:"data"`
-	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
-	Meta *PremiumAntepostMeta `json:"meta,omitempty"`
-}
-
 // TrackingGetMeta is the meta object of a tracking.get answer.
 type TrackingGetMeta struct {
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
@@ -14288,47 +13153,36 @@ type StreamTicketResponse struct {
 
 // wsFrameTypes maps a WebSocket frame's type to a new value of its struct.
 var wsFrameTypes = map[string]func() any{
-	"ball":                func() any { return new(WsBall) },
-	"delta":               func() any { return new(WsDelta) },
-	"error":               func() any { return new(WsError) },
-	"eventAdded":          func() any { return new(WsPremiumEventAdded) },
-	"eventRemoved":        func() any { return new(WsPremiumEventRemoved) },
-	"events":              func() any { return new(WsEvents) },
-	"eventStale":          func() any { return new(WsPremiumEventStale) },
-	"eventState":          func() any { return new(WsPremiumEventState) },
-	"eventUnlinked":       func() any { return new(WsPremiumEventUnlinked) },
-	"fixture":             func() any { return new(WsFixture) },
-	"games":               func() any { return new(WsGames) },
-	"lineups":             func() any { return new(WsLineups) },
-	"market":              func() any { return new(WsPremiumMarket) },
-	"marketRemoved":       func() any { return new(WsPremiumMarketRemoved) },
-	"marketStatus":        func() any { return new(WsPremiumMarketStatus) },
-	"momentum":            func() any { return new(WsMomentum) },
-	"odds":                func() any { return new(WsOdds) },
-	"ping":                func() any { return new(WsPing) },
-	"playByPlay":          func() any { return new(WsPlayByPlay) },
-	"pointByPoint":        func() any { return new(WsPointByPoint) },
-	"points":              func() any { return new(WsPoints) },
-	"pong":                func() any { return new(WsPong) },
-	"premiumOddsSnapshot": func() any { return new(WsPremiumOddsSnapshot) },
-	"price":               func() any { return new(WsPremiumPrice) },
-	"race":                func() any { return new(WsRace) },
-	"raceResults":         func() any { return new(WsRaceResults) },
-	"raceSessions":        func() any { return new(WsRaceSessions) },
-	"rallyEvent":          func() any { return new(WsRallyEvent) },
-	"removed":             func() any { return new(WsRemoved) },
-	"restored":            func() any { return new(WsRestored) },
-	"scoutScore":          func() any { return new(WsScoutScore) },
-	"scoutSnapshot":       func() any { return new(WsScoutSnapshot) },
-	"scoutSpots":          func() any { return new(WsScoutSpots) },
-	"selectionRemoved":    func() any { return new(WsPremiumSelectionRemoved) },
-	"shotmap":             func() any { return new(WsShotmap) },
-	"snapshot":            func() any { return new(WsSnapshot) },
-	"statistics":          func() any { return new(WsStatistics) },
-	"subscribed":          func() any { return new(WsSubscribed) },
-	"timelineEvent":       func() any { return new(WsTimelineEvent) },
-	"trackedEvent":        func() any { return new(WsTrackedEvent) },
-	"trackingStatus":      func() any { return new(WsTrackingStatus) },
-	"unsubscribed":        func() any { return new(WsUnsubscribed) },
-	"welcome":             func() any { return new(WsWelcome) },
+	"ball":           func() any { return new(WsBall) },
+	"delta":          func() any { return new(WsDelta) },
+	"error":          func() any { return new(WsError) },
+	"events":         func() any { return new(WsEvents) },
+	"fixture":        func() any { return new(WsFixture) },
+	"games":          func() any { return new(WsGames) },
+	"lineups":        func() any { return new(WsLineups) },
+	"momentum":       func() any { return new(WsMomentum) },
+	"odds":           func() any { return new(WsOdds) },
+	"ping":           func() any { return new(WsPing) },
+	"playByPlay":     func() any { return new(WsPlayByPlay) },
+	"pointByPoint":   func() any { return new(WsPointByPoint) },
+	"points":         func() any { return new(WsPoints) },
+	"pong":           func() any { return new(WsPong) },
+	"race":           func() any { return new(WsRace) },
+	"raceResults":    func() any { return new(WsRaceResults) },
+	"raceSessions":   func() any { return new(WsRaceSessions) },
+	"rallyEvent":     func() any { return new(WsRallyEvent) },
+	"removed":        func() any { return new(WsRemoved) },
+	"restored":       func() any { return new(WsRestored) },
+	"scoutScore":     func() any { return new(WsScoutScore) },
+	"scoutSnapshot":  func() any { return new(WsScoutSnapshot) },
+	"scoutSpots":     func() any { return new(WsScoutSpots) },
+	"shotmap":        func() any { return new(WsShotmap) },
+	"snapshot":       func() any { return new(WsSnapshot) },
+	"statistics":     func() any { return new(WsStatistics) },
+	"subscribed":     func() any { return new(WsSubscribed) },
+	"timelineEvent":  func() any { return new(WsTimelineEvent) },
+	"trackedEvent":   func() any { return new(WsTrackedEvent) },
+	"trackingStatus": func() any { return new(WsTrackingStatus) },
+	"unsubscribed":   func() any { return new(WsUnsubscribed) },
+	"welcome":        func() any { return new(WsWelcome) },
 }

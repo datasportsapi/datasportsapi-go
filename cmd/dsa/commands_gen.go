@@ -39,6 +39,9 @@ var commands = []command{
 	{Group: "fixtures", Action: "current-meeting", Method: "GET", Path: "/v2/fixtures/{id}/current-meeting", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Current meeting", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/current-meeting/", Flags: []flagSpec{}},
 	{Group: "fixtures", Action: "drives", Method: "GET", Path: "/v2/fixtures/{id}/drives", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Drives", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/drives/", Flags: []flagSpec{}},
 	{Group: "fixtures", Action: "events", Method: "GET", Path: "/v2/fixtures/{id}/events", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Events", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/events/", Flags: []flagSpec{}},
+	{Group: "fixtures", Action: "fantasy-points", Method: "GET", Path: "/v2/fixtures/{id}/fantasy-points", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Fixture fantasy points", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/fantasy-points/", Flags: []flagSpec{
+		{Name: "scoring", Type: "string", Required: true, Enum: []string{}, Desc: "Your rules, written figure:weight and joined by commas, for example points:1,rebounds:1.2,assists:1.5,turnovers:-1."},
+	}},
 	{Group: "fixtures", Action: "form", Method: "GET", Path: "/v2/fixtures/{id}/form", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Pre-match form", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/form/", Flags: []flagSpec{}},
 	{Group: "fixtures", Action: "game-bans", Method: "GET", Path: "/v2/fixtures/{id}/games/{gameId}/bans", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}, {Name: "gameId", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Esports game bans", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/game-bans/", Flags: []flagSpec{}},
 	{Group: "fixtures", Action: "game-lineups", Method: "GET", Path: "/v2/fixtures/{id}/games/{gameId}/lineups", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}, {Name: "gameId", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Esports game lineups", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/fixtures/game-lineups/", Flags: []flagSpec{}},
@@ -128,6 +131,11 @@ var commands = []command{
 	}},
 	{Group: "leagues", Action: "draft-info", Method: "GET", Path: "/v2/leagues/{id}/draft/info", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Draft overview", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/draft-info/", Flags: []flagSpec{
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+	}},
+	{Group: "leagues", Action: "fantasy-points", Method: "GET", Path: "/v2/leagues/{id}/fantasy-points", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "League fantasy points", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/fantasy-points/", Flags: []flagSpec{
+		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
+		{Name: "scoring", Type: "string", Required: true, Enum: []string{}, Desc: "Your rules, written figure:weight and joined by commas, for example points:1,rebounds:1.2,assists:1.5,turnovers:-1."},
+		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "how many players to return, from the top: 1 to 500, 100 if left out"},
 	}},
 	{Group: "leagues", Action: "featured-fixtures", Method: "GET", Path: "/v2/leagues/{id}/featured-fixtures", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Featured fixtures", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/featured-fixtures/", Flags: []flagSpec{}},
 	{Group: "leagues", Action: "fixtures", Method: "GET", Path: "/v2/leagues/{id}/fixtures", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "page", Summary: "League fixtures", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/fixtures/", Flags: []flagSpec{
@@ -219,7 +227,7 @@ var commands = []command{
 	{Group: "leagues", Action: "top-teams", Method: "GET", Path: "/v2/leagues/{id}/top-teams", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "page", Summary: "Top teams", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/leagues/top-teams/", Flags: []flagSpec{
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id, as listed by /v2/leagues/{id}/seasons"},
 		{Name: "type", Type: "string", Required: false, Enum: []string{"overall", "home", "away", "regularSeason", "playoffs", "mainDraw", "top16", "qualification"}, Desc: "which matches are counted: overall, home, away, regularSeason, playoffs, top16 (basketball), or mainDraw and qualification in tennis."},
-		{Name: "category", Type: "string", Required: false, Enum: []string{}, Desc: "a single board, by the name of its category (goals, for example)."},
+		{Name: "category", Type: "string", Required: false, Enum: []string{}, Desc: "a single board, by the name of its category (goalsScored, for example)."},
 		{Name: "limit", Type: "integer", Required: false, Enum: []string{}, Desc: "places per board, 1 to 50 (10 when left out)"},
 		{Name: "page", Type: "integer", Required: false, Enum: []string{}, Desc: "page number from 0 to 49, 0 (the leaders) when left out; keep going while meta.hasNextPage is true"},
 	}},
@@ -270,6 +278,13 @@ var commands = []command{
 	{Group: "players", Action: "heatmap", Method: "GET", Path: "/v2/players/{id}/heatmap", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Season heatmap", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/players/heatmap/", Flags: []flagSpec{
 		{Name: "league", Type: "integer", Required: true, Enum: []string{}, Desc: "league id, as listed on /v2/players/{id}/seasons"},
 		{Name: "season", Type: "integer", Required: true, Enum: []string{}, Desc: "season id out of that list"},
+	}},
+	{Group: "players", Action: "hit-rate", Method: "GET", Path: "/v2/players/{id}/hit-rate", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Player hit rate", Plans: "business, enterprise", Docs: "https://datasportsapi.com/docs/players/hit-rate/", Flags: []flagSpec{
+		{Name: "stat", Type: "string", Required: true, Enum: []string{}, Desc: "the figure to compare, a key of LineupPlayer.statistics as on /v2/fixtures/{id}/lineups: points, rebounds, assists, threePointersMade, shotsOnGoal, tackles, saves and so on; [the list per sport](/docs"},
+		{Name: "line", Type: "integer", Required: true, Enum: []string{}, Desc: "the number to compare with, such as 24.5 or 20, with 2 decimals at most."},
+		{Name: "last", Type: "integer", Required: false, Enum: []string{}, Desc: "how many matches to look at, the latest first, out of those that have the figure: 1 to 50, 10 if left out."},
+		{Name: "side", Type: "string", Required: false, Enum: []string{"all", "home", "away"}, Desc: "home or away for one side only; all is the default"},
+		{Name: "league", Type: "integer", Required: false, Enum: []string{}, Desc: "league id, to stay within one competition."},
 	}},
 	{Group: "players", Action: "last-year", Method: "GET", Path: "/v2/players/{id}/last-year", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "Last 12 months", Plans: "pro, business, enterprise", Docs: "https://datasportsapi.com/docs/players/last-year/", Flags: []flagSpec{}},
 	{Group: "players", Action: "national-team", Method: "GET", Path: "/v2/players/{id}/national-team", Args: []argSpec{{Name: "id", In: "path", Type: "integer", Enum: []string{}}}, Body: false, Paged: "", Summary: "National team", Plans: "free, starter, pro, business, enterprise", Docs: "https://datasportsapi.com/docs/players/national-team/", Flags: []flagSpec{}},

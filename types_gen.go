@@ -1193,7 +1193,7 @@ type LineupPlayer struct {
 	BaseballRoles []BaseballRole `json:"baseballRoles"`
 	// Baseball: the order players came into the game, as numbered in the source’s box score. Starters carry the lowest numbers and each substitute follows the moment he entered. Null in other sports.
 	EntrySequence *int64 `json:"entrySequence"`
-	// The player’s match statistics, using sport-specific camelCase keys from the same vocabulary as team statistics: whenever a key measures the same thing as a team StatItem, it shares that key (football minutesPlayed, passes, accuratePasses, shotsOnGoal, expectedGoals …; basketball points, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed …; ice hockey goals, shotsOnGoal, penalties, plusMinus, savePercentage …). In American football `puntingYardsPerPunt` is a net average on a player (`puntingNetYards` divided by `punts`) but a gross one in the team statistics. On NBA games since 23 November 2026, a live box score adds `pointsFastBreak`, `pointsInPaint`, `pointsFromTurnovers` and `foulsDrawn` for the players it lists; other leagues lack them. In football matches the live tracker follows (MLS and the Champions League among them): `injuries` and `cornerKicks` (corners he took), plus a goalkeeper’s `shotsFaced` (the opposition’s attempts during his time in goal) and `cleanSheet` (1 or 0, judged on the minutes he played; it reads 0 until the match is over), from a live box score supplied by a different provider, for the players it lists. The football penalty keys (penaltyWon, penaltyConceded, penaltyMiss, penaltyFaced, penaltySave) are listed in the data dictionary. Every …Percentage key is a share from 0 to 100 — ice-hockey save percentages too (94.1 rather than 0.941). Baseball is the exception for on-base, slugging and fielding percentages (the opponents’ on-base and slugging and every …ToDate form included): they keep the batting form, 0.323, as the data dictionary notes at each key. Values are in seconds where the key name says so. Null if the player has no statistics.
+	// The player’s match statistics, using sport-specific camelCase keys from the same vocabulary as team statistics: whenever a key measures the same thing as a team StatItem, it shares that key (football minutesPlayed, passes, accuratePasses, shotsOnGoal, expectedGoals …; basketball points, fieldGoalsMade, fieldGoalsAttempted, secondsPlayed …; ice hockey goals, shotsOnGoal, penalties, plusMinus, savePercentage …). In American football `puntingYardsPerPunt` is a net average on a player (`puntingNetYards` divided by `punts`) but a gross one in the team statistics. On NBA games since 23 November 2026, a live box score adds `pointsFastBreak`, `pointsInPaint`, `pointsFromTurnovers` and `foulsDrawn` for the players it lists; other leagues lack them. In football matches the live tracker follows (MLS and the Champions League among them): `injuries` and `cornerKicks` (corners taken), plus a goalkeeper’s `shotsFaced` (the opposition’s attempts during their time in goal) and `cleanSheet` (1 or 0, judged on the minutes played; it reads 0 until the match is over), from a live box score supplied by a different provider, for the players it lists. The football penalty keys (penaltyWon, penaltyConceded, penaltyMiss, penaltyFaced, penaltySave) are listed in the data dictionary. Every …Percentage key is a share from 0 to 100 — ice-hockey save percentages too (94.1 rather than 0.941). Baseball is the exception for on-base, slugging and fielding percentages (the opponents’ on-base and slugging and every …ToDate form included): they keep the batting form, 0.323, as the data dictionary notes at each key. Values are in seconds where the key name says so. Null if the player has no statistics.
 	Statistics map[string]float64 `json:"statistics"`
 }
 
@@ -1605,7 +1605,7 @@ type WinProbabilityPoints struct {
 	Value  float64 `json:"value"`
 }
 
-// A single shot attempt (football, ice hockey, basketball field goals). Lists run chronologically, oldest first, with shoot-out kicks at the end in kick order. Basketball is the exception: the source gives no timing, so one team’s shots (team=home|away) arrive in whatever order the source lists them, and side, outcome and position are the only fields filled.
+// A single shot attempt (football, ice hockey, basketball field goals). Lists run chronologically, oldest first, with shoot-out kicks at the end in kick order. Basketball is the exception, as the source gives no timing: shots arrive in whatever order it lists them. With team=home|away only side, outcome and position are filled. With player= period is filled too, and side says whether the player’s team was home or away; either is null if the source leaves it out.
 type Shot struct {
 	// Team that took the shot.
 	Side *Side `json:"side"`
@@ -1635,7 +1635,7 @@ type Shot struct {
 	AddedMinute *int64 `json:"addedMinute"`
 	// Game clock reading in seconds. Unit: seconds.
 	Second *int64 `json:"second"`
-	// Period in which the shot came. In football the minute decides it (shoot-out kicks → penalties, 45+2 → period1, 92 → extra1); in ice hockey it is the source’s period (overtime1 for a shot in overtime); basketball has no timing, so it stays null.
+	// Period in which the shot came. In football the minute decides it (shoot-out kicks → penalties, 45+2 → period1, 92 → extra1); in ice hockey it is the source’s period (overtime1 for a shot in overtime); basketball has it for one player’s shots only (player=): period1 to period4 for the quarters, overtime for any extra period, null if the source leaves it out; for a team’s shots (team=) it is null.
 	Period *PeriodKey `json:"period"`
 	// Where the shot was taken from. Football: pitch percentages 0–100, with x measured from the goal line under attack and y across the pitch. Ice hockey: x roughly 0–240 along the ice (rink units from the source, each side attacking one end) and y covering 0–100 from side to side. Basketball: tenths of a foot measured from the basket being attacked; x runs across the court (−250…250 sideline to sideline), y away from the basket (0 is the rim, and the NBA three-point arc sits at 237.5).
 	Position *Point `json:"position"`
@@ -5770,7 +5770,7 @@ type Odds struct {
 	Stale bool `json:"stale"`
 	// Reserved for later: null in every answer today.
 	StaleSince *string `json:"staleSince"`
-	// All markets the bookmaker offers on the fixture, in the bookmaker’s order. In basketball and ice hockey the list may grow during play by lines that we take from the live prices ahead of our next complete read; each stands behind the last regular market of its kind. Such a line may remain for a while after the match, suspended, or vanish during it. You will not meet these lines on GET /v2/odds or GET /v2/fixtures/{id}/odds/streaks. Empty when the bookmaker has no market, typically in a minor league, for a match far in the future, or for a finished match whose odds have been removed.
+	// All markets the bookmaker offers on the fixture, in the bookmaker’s order. In football, basketball, ice hockey and volleyball the list may grow during play by lines that we take from the live prices ahead of our next complete read; each stands behind the last regular market of its kind. When the match ends, such a line is suspended and as a rule drops out of the list within seconds, though it may remain for a while; it may also vanish during play. You will not meet these lines on GET /v2/odds or GET /v2/fixtures/{id}/odds/streaks. Empty when the bookmaker has no market, typically in a minor league, for a match far in the future, or for a finished match whose odds have been removed.
 	Markets []OddsMarket `json:"markets"`
 	// Event ids the odds source uses for this fixture, grouped by source. It files pre-match and in-play markets under separate events, so both ids are stored. Missing when the source names none, on some older odds, for widget keys and the AI chat; only Business and Enterprise API keys receive it.
 	ProviderRefs *OddsProviderRefs `json:"providerRefs,omitempty"`
@@ -5778,7 +5778,7 @@ type Odds struct {
 
 // A market the bookmaker offers for a fixture.
 type OddsMarket struct {
-	// Identifier of the market that stays stable within its fixture. It is built from `kind`, followed by `:period` unless the market covers the whole match, `:line` if there is a line, and `:live` for in-play markets ("result", "result:half1", "totalGoals:2.5", "asianHandicap:-1.25", "winner:live"). For `other` markets the label is added ("other:corners-1x2"), and further markets sharing a key get `#2`, `#3`. The `:live` suffix exists because, once play starts, the bookmaker shows the in-play market alongside the closed pre-match one. A line that moves gets a new key. The market of the old line may stay in the list (`suspended`, in basketball and ice hockey during play), and should the bookmaker go back to that line, its key is the one you know. So drop a market only if a frame lists its key in `removed`, and use the key to merge WebSocket `odds` frames.
+	// Identifier of the market that stays stable within its fixture. It is built from `kind`, followed by `:period` unless the market covers the whole match, `:line` if there is a line, and `:live` for in-play markets ("result", "result:half1", "totalGoals:2.5", "asianHandicap:-1.25", "winner:live"). For `other` markets the label is added ("other:corners-1x2"), and further markets sharing a key get `#2`, `#3`. The `:live` suffix exists because, once play starts, the bookmaker shows the in-play market alongside the closed pre-match one. A line that moves gets a new key. The market of the old line may stay in the list (`suspended`, in football, basketball, ice hockey and volleyball during play), and should the bookmaker go back to that line, its key is the one you know. So drop a market only if a frame lists its key in `removed`, and use the key to merge WebSocket `odds` frames.
 	Key string `json:"key"`
 	// What the market is pricing.
 	Kind OddsMarketKind `json:"kind"`
@@ -5790,7 +5790,7 @@ type OddsMarket struct {
 	Line *float64 `json:"line"`
 	// `true` for in-play prices: the match has started and the bookmaker trades it live. `false` for prices from before the match. When play begins those become the closing prices: you can still read them, and the market stays `suspended` until it has a result.
 	Live bool `json:"live"`
-	// `true` while a goal, red card, VAR check or similar has paused the market; the prices shown cannot be bet on. How soon you learn of it depends on the sport. During play in basketball and ice hockey we pass a suspension on the moment it reaches us, for as long as the live prices are available, and a line the bookmaker has moved away from is suspended until it is offered again. Everywhere else a suspension comes with a delay, and a short one may never show; `false` by itself is therefore no promise that a bet would be accepted. During a match, a market from before it (`live` false) always reads `true` until its result is in, the time after the final whistle included, and also where the bookmaker has no in-play prices. If no result ever comes it stays that way, and so it does when a match is canceled or abandoned once it was in play. A stop in between (interrupted, suspended, to be continued on another day) does not reopen it either, with one exception: a market is open for the length of the stop if the bookmaker has set each of its prices afresh. A match postponed or canceled ahead of the start, or one that did not begin after all, leaves the market in the bookmaker’s own state. An in-play total whose `line` is already exceeded, such as over 2.5 at 3-0, reads `true` as well, provided the count is beyond doubt: goals in football and ice hockey, points in basketball and volleyball, and in cricket the runs of an innings, up to the next wicket and in the next over. If the count drops again, the bookmaker’s own state applies. The live markets of a basketball match are suspended while status.phase is awaitingResult.
+	// `true` while a goal, red card, VAR check or similar has paused the market; the prices shown cannot be bet on. How soon you learn of it depends on the sport. During play in football, basketball, ice hockey, tennis, table tennis and volleyball we pass a suspension on the moment it reaches us, for as long as the live prices are available, and a line the bookmaker has moved away from is suspended until it is offered again. A few matches of these sports keep to our reads every 30 seconds. For them, and everywhere else, a suspension comes with a delay, and a short one may never show; `false` by itself is therefore no promise that a bet would be accepted. During a match, a market from before it (`live` false) always reads `true` until its result is in, the time after the final whistle included, and also where the bookmaker has no in-play prices. If no result ever comes it stays that way, and so it does when a match is canceled or abandoned once it was in play. A stop in between (interrupted, suspended, to be continued on another day) does not reopen it either, with one exception: a market is open for the length of the stop if the bookmaker has set each of its prices afresh. A match postponed or canceled ahead of the start, or one that did not begin after all, leaves the market in the bookmaker’s own state. An in-play total whose `line` is already exceeded, such as over 2.5 at 3-0, reads `true` as well, provided the count is beyond doubt: goals in football and ice hockey, points in basketball and volleyball, and in cricket the runs of an innings, up to the next wicket and in the next over. If the count drops again, the bookmaker’s own state applies. The live markets of a basketball match are suspended while status.phase is awaitingResult.
 	Suspended bool `json:"suspended"`
 	// Selections in the bookmaker’s order: home ahead of away, with draw / "no goal" between them.
 	Choices []OddsChoice `json:"choices"`
@@ -5810,7 +5810,7 @@ type OddsChoice struct {
 	Fractional *string `json:"fractional"`
 	// Decimal form of the current price (= 1 + fractional, which is the total paid back per unit staked), rounded to two decimal places. Null exactly when `fractional` is null.
 	Decimal *float64 `json:"decimal"`
-	// Opening price of the market, in fractional form. Null when the source's value cannot be trusted (its responses give two different opening prices for the market's choices and nothing settles which is right, or both have turned up) and when the source supplies none. A line we added from the live prices (see `Odds.markets`; basketball and ice hockey, in play) has none either, until a complete read of the odds contains it.
+	// Opening price of the market, in fractional form. Null when the source's value cannot be trusted (its responses give two different opening prices for the market's choices and nothing settles which is right, or both have turned up) and when the source supplies none. A line we added from the live prices (see `Odds.markets`; in play only) has none either, until a complete read of the odds contains it.
 	OpeningFractional *string `json:"openingFractional"`
 	// Opening price of the market, in decimal form. Null whenever `openingFractional` is.
 	OpeningDecimal *float64 `json:"openingDecimal"`
@@ -5975,7 +5975,7 @@ type TrackingSummary struct {
 	Sport TrackingSummarySport `json:"sport"`
 	// The coordinate frame for this fixture, which depends on the sport; every x / y / z the tracking endpoints return is expressed in it.
 	Coordinates TrackingCoordinates `json:"coordinates"`
-	// True once the match has ended for good (finished, canceled, abandoned or postponed); no further ball frames will be added. A match that is only interrupted or suspended is expected back, so this stays false for it.
+	// True once the match has ended for good (finished, canceled, abandoned or postponed); no further ball frames will be added. A match that is only interrupted or suspended is expected back, so this stays false for it. If a match that had ended goes on after all, it is false again.
 	Final bool `json:"final"`
 	// True once the post-match data has been read, as a rule no more than 2 minutes after the end; from then on the tracked events, the timeline and the player names are final. Until then football has what was recorded live. For most tracked matches that is goals, shots, cards, substitutions, set pieces and the flow of play, with passes added in some competitions; for a few it is hardly more than the goals. The later read may add events and correct them. Meanwhile basketball, ice hockey and darts have their live timeline.
 	Complete bool `json:"complete"`
@@ -6189,7 +6189,7 @@ type TimelineEvent struct {
 	Second *int64 `json:"second"`
 	// For periodStart / periodScore: the number of the period. Each period has one periodStart (a copy sent again for the same instant is dropped); it gets another only when play resumes after an interruption or a restart. Breaks work the same way: one periodBreak each, and a second announcement before the next start is dropped.
 	Period *int64 `json:"period"`
-	// Where the shot or event happened, 0–100, in a frame where home plays towards x = 100 and away towards x = 0 for the whole match (TrackingCoordinates court, rink or pitch). In ice hockey and basketball no attack direction comes from the source, so for each side and period, when that side’s shots sit in the wrong half (x < 50 for home, x > 50 for away), all its positions in that period are mirrored (x → 100 − x, y → 100 − y); when a side has no shots in a period, it borrows the direction from the other side and from the adjacent periods. In football and basketball the source counts y from the opposite side to the one its tracked events use, so we serve 100 − y: a spot then carries the same y here as in /tracking/events (and, for football, the ball track). Football spots are never mirrored; a touchline restart sits at y 0 or 100 and a corner kick at x 0 or 100. Null if no spot is given.
+	// Where the shot or event happened, 0–100, in a frame where home plays towards x = 100 and away towards x = 0 for the whole match (TrackingCoordinates court, rink or pitch). In ice hockey and basketball no attack direction comes from the source, so for each side and period, when that side’s shots sit in the wrong half (x < 50 for home, x > 50 for away), all its positions in that period are mirrored (x → 100 − x, y → 100 − y); when a side has no shots in a period, it borrows the direction from the other side and from the adjacent periods. In football and basketball the source counts y from the opposite side to the one its tracked events use, so we serve 100 − y: a spot then carries the same y here as in /tracking/events (and, for football, the ball track). Football spots are never mirrored; a touchline restart sits at y 100 on the home side’s left or y 0 on its right, looking towards x = 100, and a corner kick at x 0 or 100. Null if no spot is given.
 	Position *TrackingSpot `json:"position"`
 	// Name of the player involved, first name first, when the source gives one: the scorer on a goal and in basketball, also the blocker, the fouler or the stealer on a block, foul or steal.
 	Player *string `json:"player"`
@@ -6227,14 +6227,18 @@ type TimelineEvent struct {
 type TimelineDarts struct {
 	// dartThrow: points the dart scored (0 – 60). visit / checkout: total of the visit (0 – 180).
 	Score *int64 `json:"score"`
-	// dartThrow: the segment number hit (1 – 20, or 25 for the bull); null when the dart missed.
+	// dartThrow: the segment number that scored (1 – 20, or 25 for the bull); null for a dart worth nothing. After a bust, look in `bustHit` for the number.
 	Number *int64 `json:"number"`
-	// dartThrow: 1 for a single, 2 for a double or the bullseye, 3 for a treble, 0 for a miss.
+	// dartThrow: 1 for a single, 2 for a double or the bullseye, 3 for a treble, 0 for a dart worth nothing.
 	Multiplier *int64 `json:"multiplier"`
-	// dartThrow: the part of the board it landed in.
+	// dartThrow: the part of the board that scored; miss for every dart worth nothing, with the cause in `outcome`.
 	Ring *DartsRing `json:"ring"`
 	// dartThrow in a single: which single bed it hit, inner (from the outer bull to the treble) or outer (from the treble to the double), as reported by the source. Null for any other ring, any other event type, and a single the source does not locate.
 	Bed *DartsBed `json:"bed"`
+	// dartThrow: what became of the dart: points, a miss, a bounce-out or a bust. Null on any other event, and if the source is silent about it.
+	Outcome *DartsOutcome `json:"outcome"`
+	// dartThrow whose `outcome` is bust: where on the board it landed, although nothing was scored. Null for all other darts and events.
+	BustHit *DartsHit `json:"bustHit"`
 	// dartThrow: true when the dart was aimed at a finishing double.
 	DoubleAttempt *bool `json:"doubleAttempt"`
 	// visit / checkout: how many darts the visit used (1 – 3).
@@ -6255,6 +6259,18 @@ type DartsScore struct {
 	Home int64 `json:"home"`
 	// Value for the away side.
 	Away int64 `json:"away"`
+}
+
+// The spot on the board a dart reached when it earned no points (TimelineDarts.bustHit).
+type DartsHit struct {
+	// Number of the segment: 1 – 20, or 25 for the bull.
+	Number int64 `json:"number"`
+	// 1 for a single, 2 for a double or the bullseye, 3 for a treble. Null if the source gives no exact spot.
+	Multiplier *int64 `json:"multiplier"`
+	// The part of the board. Null if the source gives no exact spot.
+	Ring *DartsRing `json:"ring"`
+	// For a single, which of its two beds it was. Null for any other ring.
+	Bed *DartsBed `json:"bed"`
 }
 
 // Table tennis detail on a timeline entry. A point (type point, side = the player who won it) carries the score it left behind; a game won (gameWon) carries the games. Fields that do not apply are null. Where the source says set, we say game.
@@ -6395,6 +6411,97 @@ type TrackingSnapshot struct {
 	Spots *ScoutSpots `json:"spots"`
 	// Table tennis: the newest rally events (up to 100), oldest first; [] without any. rallyEvent frames add, replace or drop by key.
 	Rally []RallyEvent `json:"rally"`
+}
+
+// How the latest matches of a player compare with a line: a count of what happened, not a forecast.
+type PlayerHitRate struct {
+	// Who it is about. Null if no match was counted.
+	Player *PlayerRef `json:"player"`
+	// The figure you sent as `stat`.
+	Stat string `json:"stat"`
+	// The number you sent as `line`.
+	Line float64 `json:"line"`
+	// How many matches the counts rest on. There may be fewer than `last`: a match without the player on the field has no line and is left out.
+	Games int64 `json:"games"`
+	// How many were higher than the line.
+	Over int64 `json:"over"`
+	// How many were lower than the line.
+	Under int64 `json:"under"`
+	// How many hit the line exactly, which takes a whole number.
+	Push int64 `json:"push"`
+	// Mean of the figure in those matches, to 2 decimals. Null if none was counted.
+	Average *float64 `json:"average"`
+	// Middle value of the figure in those matches. Null if none was counted.
+	Median *float64 `json:"median"`
+	// When the earliest of those matches began.
+	From *string `json:"from"`
+	// When the latest of those matches began.
+	To *string `json:"to"`
+	// Matches in the same span that the player did play, with a line that lacks the figure. They are in no count and take no place among the `last`.
+	GamesWithoutFigure int64 `json:"gamesWithoutFigure"`
+	// Matches of the team in the same span without any line of the player on our side. Null as long as we cannot tell.
+	GamesWithoutData *int64 `json:"gamesWithoutData"`
+	// The matches behind the counts, the latest first.
+	Matches []HitRateMatch `json:"matches"`
+}
+
+// A single match in PlayerHitRate.
+type HitRateMatch struct {
+	// Fixture id assigned by DataSportsAPI.
+	FixtureID int64 `json:"fixtureId"`
+	// When it began.
+	StartTime string `json:"startTime"`
+	// The competition. Cups and preseason are treated like the rest; send `league` to stay within one. Null if we no longer keep the match.
+	League *LeagueRef `json:"league"`
+	// Whether the player’s team was home or away.
+	Side Side `json:"side"`
+	// The player’s team on that day. Someone who changed clubs has matches of both.
+	Team *TeamRef `json:"team"`
+	// The other team. Null if we no longer keep the match.
+	Opponent *TeamRef `json:"opponent"`
+	// Time on the field in minutes, to 2 decimals if the seconds are known. Null if the source is silent about it, which does not keep the match out of the count.
+	Minutes *float64 `json:"minutes"`
+	// What the figure was.
+	Value float64 `json:"value"`
+	// Higher than the line, lower, or equal to it.
+	Result HitRateMatchResult `json:"result"`
+}
+
+// Higher than the line, lower, or equal to it.
+type HitRateMatchResult string
+
+const (
+	HitRateMatchResultOver  HitRateMatchResult = "over"
+	HitRateMatchResultUnder HitRateMatchResult = "under"
+	HitRateMatchResultPush  HitRateMatchResult = "push"
+)
+
+// One player’s total under the scoring you sent.
+type FantasyPlayer struct {
+	// Who the total belongs to.
+	Player PlayerRef `json:"player"`
+	// The club in the latest match counted. If the player moved within the league, the row covers both clubs.
+	Team *TeamRef `json:"team"`
+	// How many matches played have a line on our side.
+	Games int64 `json:"games"`
+	// The total: every figure times its weight, added up, to 2 decimals.
+	Points float64 `json:"points"`
+	// `points` divided by `games`, to 2 decimals.
+	PointsPerGame *float64 `json:"pointsPerGame"`
+	// The breakdown of the total, in the order you wrote the figures. One that is in none of the player’s lines does not appear.
+	Parts []FantasyPart `json:"parts"`
+}
+
+// The share of a single figure in FantasyPlayer.points.
+type FantasyPart struct {
+	// Name of the figure.
+	Stat string `json:"stat"`
+	// The figure itself, added up for the player.
+	Value float64 `json:"value"`
+	// `value` times your weight, to 2 decimals.
+	Points float64 `json:"points"`
+	// How many lines have the figure. That can be fewer than the player’s `games`, since the source leaves it out of some.
+	Games int64 `json:"games"`
 }
 
 // The server sends this frame first, as soon as the connection opens.
@@ -6698,7 +6805,7 @@ type WsRaceResults struct {
 	Results []RaceResult `json:"results"`
 }
 
-// On odds:{fixtureId}: prices have moved. The main market, which is the result in football and the winner in tennis and volleyball, follows within roughly a second. In basketball and ice hockey during play, prices and suspensions go out the moment we get them, provided the bookmaker’s live prices reach us. A line that moves shows as two markets there: the former one with `suspended` true, the new one added. After a break in those live prices, a market whose regular prices are built on another margin may keep to them, one read every 30 s, up to its end. Whatever is left (all other prices, suspensions and new markets, plus the settlement flags) is read every 30 s during the match and every 2 minutes ahead of it, or every 10 or 30 minutes ahead of it while many fixtures are being followed. Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
+// On odds:{fixtureId}: prices have moved. Six sports (football, tennis, table tennis, volleyball, basketball and ice hockey) have their in-play changes, suspensions included, sent the moment we get them, provided the bookmaker’s live prices reach us. A few matches keep to our reads every 30 s instead; of those, only the main market in football, tennis, table tennis and volleyball follows within roughly a second. A line that moves shows as two markets: the former one with `suspended` true, the new one added. After a break in those live prices, a market whose regular prices are built on another margin may keep to them, one read every 30 s, up to its end. Whatever is left (all other prices, suspensions and new markets, plus the settlement flags) is read every 30 s during the match and every 2 minutes ahead of it, or every 10 or 30 minutes ahead of it while many fixtures are being followed. Hold on to the snapshot (an Odds, as returned by GET /v2/fixtures/{id}/odds) and merge every frame into it by market `key`. Odds travel exclusively on `odds:{id}`; no other channel includes them.
 type WsOdds struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6906,7 +7013,7 @@ type WsScoutScore struct {
 	ScoutScore *ScoutScore `json:"scoutScore"`
 }
 
-// On tracking:{fixtureId}: sent when the match ends (final) and again when its post-match data has been read (complete). It is also sent with final false when a match is interrupted or suspended, and once more when play resumes.
+// On tracking:{fixtureId}: sent when the match ends (final) and again when its post-match data has been read (complete). It is also sent with final false when a match is interrupted or suspended, when play resumes, and when a match that had ended goes on after all.
 type WsTrackingStatus struct {
 	Type    string `json:"type"`
 	Channel string `json:"channel"`
@@ -6918,7 +7025,7 @@ type WsTrackingStatus struct {
 	ID int64 `json:"id"`
 	// Slug of the fixture’s sport.
 	Sport WsTrackingStatusSport `json:"sport"`
-	// True when the match has ended for good (finished, canceled, abandoned or postponed) and the ball track is closed. False while it is interrupted or suspended, and another frame with false is sent when play resumes.
+	// True when the match has ended for good (finished, canceled, abandoned or postponed) and the ball track is closed. False while it is interrupted or suspended, and another frame with false is sent when play resumes or when a match that had ended goes on after all.
 	Final bool `json:"final"`
 	// The post-match data has been read: call the REST tracking endpoints again to get the settled events, timeline and player names.
 	Complete bool `json:"complete"`
@@ -9719,7 +9826,7 @@ const (
 type TrackingCoordinates string
 
 const (
-	// Football: 0–100 along the pitch (x) and across it (y). Home plays towards x = 100 and away towards x = 0 for both halves; the frame does not turn after the break.
+	// Football: 0–100 along the pitch (x) and across it (y). Home plays towards x = 100 and away towards x = 0 for both halves; the frame does not turn after the break. In the ball track, the timeline and the tracked events the touchline to the home side’s left is y = 100 and the one to its right y = 0.
 	TrackingCoordinatesPitch TrackingCoordinates = "pitch"
 	// Tennis: millimetres from the middle of the net. x follows the length of the court (around ±11,900 at each baseline), y its width (around ±4,100 at the doubles sidelines), and z gives how high the ball is above the court surface.
 	TrackingCoordinatesTennisCourt TrackingCoordinates = "tennisCourt"
@@ -9765,7 +9872,7 @@ const (
 	DartsRingOuterBull DartsRing = "outerBull"
 	// The bullseye itself, worth 50; it counts as a double.
 	DartsRingBull DartsRing = "bull"
-	// Scores 0: the dart landed outside the scoring area or bounced out.
+	// Scores 0. The dart may have landed outside the scoring area, bounced out or been a bust; TimelineDarts.outcome tells which.
 	DartsRingMiss DartsRing = "miss"
 )
 
@@ -9777,6 +9884,20 @@ const (
 	DartsBedInner DartsBed = "inner"
 	// The single bed nearer the edge, from the treble ring out to the double ring.
 	DartsBedOuter DartsBed = "outer"
+)
+
+// The fate of a single dart.
+type DartsOutcome string
+
+const (
+	// It earned points.
+	DartsOutcomeScored DartsOutcome = "scored"
+	// It landed in no bed that counts. After a bust, the darts of the visit that were never thrown are listed with this value as well.
+	DartsOutcomeMiss DartsOutcome = "miss"
+	// It did not stay in the board and is worth 0. Where it struck is not known.
+	DartsOutcomeBounceOut DartsOutcome = "bounceOut"
+	// It landed in a bed, but took more than the points left, left exactly 1, or reached 0 without a double, so the visit is worth 0. TimelineDarts.bustHit has the bed.
+	DartsOutcomeBust DartsOutcome = "bust"
 )
 
 // What a table tennis point brought about (TimelineTableTennis.flag).
@@ -9949,7 +10070,7 @@ const (
 	WsErrorCodeUnknownRace WsErrorCode = "unknown_race"
 	// team:{id} refers to a team id DataSportsAPI never issued (take ids from a fixture’s home / away or from /v2/teams). The REST API returns 404 not_found for the same id.
 	WsErrorCodeUnknownTeam WsErrorCode = "unknown_team"
-	// You subscribed to fixture:{id}, odds:{id}, tracking:{id} or race:{id} for a match that kicked off, or a race that began, before the first day of your plan's history; `message` names that day. A REST call for that id gets 403 history_not_in_plan too. A refused channel is left out of maxChannels.
+	// You subscribed to fixture:{id}, odds:{id}, tracking:{id} or race:{id} for a match that kicked off, or a race that had ended, before the first day of your plan's history; `message` names that day. A REST call for that id gets 403 history_not_in_plan too. A refused channel is left out of maxChannels.
 	WsErrorCodeHistoryNotInPlan WsErrorCode = "history_not_in_plan"
 	// A resync / unsubscribe targeted a channel this connection has not joined.
 	WsErrorCodeNotSubscribed WsErrorCode = "not_subscribed"
@@ -10038,7 +10159,7 @@ type ErrorError struct {
 	Reason *string `json:"reason,omitempty"`
 	// On a 429: how many seconds to wait, as in the Retry-After header. Missing where waiting does not help, as on a used-up trial.
 	RetryAfterSeconds *int64 `json:"retryAfterSeconds,omitempty"`
-	// history_not_in_plan only: the first day your plan can read.
+	// The first UTC day your plan can read. On a 403 history_not_in_plan, and on a 404 no_data when the one match that fits is older than that.
 	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// free_trial_ended, rate_limited and quota_exceeded only: the address of the pricing page.
 	UpgradeURL *string `json:"upgradeUrl,omitempty"`
@@ -10135,7 +10256,7 @@ type LivescoresWireResponse struct {
 	Meta *LivescoresWireMeta `json:"meta,omitempty"`
 }
 
-// date, page, count, hasNextPage and whichever filter you sent (sport, league, category, country). With country also categoryIds (which categories were read) and complete. With sport alone or no filter also leagueCount (how many leagues the page has), nextCursor (null at the end) and complete, which is false while some leagues cannot be read; repeat the call a little later. truncated and hint appear when no further page is served although the list may continue
+// date, page, count, hasNextPage and whichever filter you sent (sport, league, category, country). With country also categoryIds (which categories were read) and complete. With sport alone or no filter also leagueCount (how many leagues the page has), nextCursor (null at the end) and complete, which is false while some leagues cannot be read; repeat the call a little later. historyFrom, if your plan’s history begins during the local day you asked for and fixtures ahead of it are missing. truncated and hint appear when no further page is served although the list may continue
 type FixturesListMeta struct {
 	Date        *string `json:"date,omitempty"`
 	Sport       *string `json:"sport,omitempty"`
@@ -10152,6 +10273,7 @@ type FixturesListMeta struct {
 	Tz          *string `json:"tz,omitempty"`
 	UtcFrom     *string `json:"utcFrom,omitempty"`
 	UtcTo       *string `json:"utcTo,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	Truncated   *bool   `json:"truncated,omitempty"`
 	Hint        *string `json:"hint,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
@@ -10185,7 +10307,7 @@ type FixturesCountsResponse struct {
 	Meta *FixturesCountsMeta `json:"meta,omitempty"`
 }
 
-// date, page, count, hasNextPage and whichever filter you sent (sport, league, category, country). With country also categoryIds (which categories were read) and complete. With sport alone or no filter also leagueCount, nextCursor (null at the end) and complete. truncated and hint appear when no further page is served although the list may continue
+// date, page, count, hasNextPage and whichever filter you sent (sport, league, category, country). With country also categoryIds (which categories were read) and complete. With sport alone or no filter also leagueCount, nextCursor (null at the end) and complete. historyFrom, if fixtures of a local day are missing because they lie before your plan’s history. truncated and hint appear when no further page is served although the list may continue
 type FixturesSummaryMeta struct {
 	Date        *string `json:"date,omitempty"`
 	Sport       *string `json:"sport,omitempty"`
@@ -10202,6 +10324,7 @@ type FixturesSummaryMeta struct {
 	Tz          *string `json:"tz,omitempty"`
 	UtcFrom     *string `json:"utcFrom,omitempty"`
 	UtcTo       *string `json:"utcTo,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	Truncated   *bool   `json:"truncated,omitempty"`
 	Hint        *string `json:"hint,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
@@ -10217,11 +10340,12 @@ type FixturesSummaryResponse struct {
 	Meta *FixturesSummaryMeta `json:"meta,omitempty"`
 }
 
-// country, sport (null if you did not filter), count
+// country, sport (null if you did not filter), count, historyFrom (only if matches before your plan’s history were dropped)
 type FixturesTrendingMeta struct {
-	Country *string `json:"country,omitempty"`
-	Sport   *string `json:"sport,omitempty"`
-	Count   *int64  `json:"count,omitempty"`
+	Country     *string `json:"country,omitempty"`
+	Sport       *string `json:"sport,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -10258,14 +10382,15 @@ type FixturesChangedResponse struct {
 	Meta *FixturesChangedMeta `json:"meta,omitempty"`
 }
 
-// sport, date, count
+// sport, date, count; if you sent tz also tz, utcFrom, utcTo, and historyFrom once bouts before your plan’s history were dropped
 type FixturesMainEventsMeta struct {
-	Sport   *string `json:"sport,omitempty"`
-	Date    *string `json:"date,omitempty"`
-	Count   *int64  `json:"count,omitempty"`
-	Tz      *string `json:"tz,omitempty"`
-	UtcFrom *string `json:"utcFrom,omitempty"`
-	UtcTo   *string `json:"utcTo,omitempty"`
+	Sport       *string `json:"sport,omitempty"`
+	Date        *string `json:"date,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	Tz          *string `json:"tz,omitempty"`
+	UtcFrom     *string `json:"utcFrom,omitempty"`
+	UtcTo       *string `json:"utcTo,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -10432,6 +10557,23 @@ type FixturesBestPlayersResponse struct {
 	Data BestPlayers `json:"data"`
 	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
 	Meta *FixturesBestPlayersMeta `json:"meta,omitempty"`
+}
+
+// count (number of players), unknown (names from scoring that scored nothing)
+type FixturesFantasyPointsMeta struct {
+	Count   *int64   `json:"count,omitempty"`
+	Unknown []string `json:"unknown,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media         *string  `json:"media,omitempty"`
+	IgnoredParams []string `json:"ignoredParams,omitempty"`
+}
+
+// FixturesFantasyPointsResponse is the envelope GET /v2/fixtures/{id}/fantasy-points answers with.
+type FixturesFantasyPointsResponse struct {
+	// Data is the answer itself.
+	Data []FantasyPlayer `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *FixturesFantasyPointsMeta `json:"meta,omitempty"`
 }
 
 // FixturesMomentumMeta is the meta object of a fixtures.momentum answer.
@@ -11450,6 +11592,25 @@ type PlayersStatisticsResponse struct {
 	Meta *PlayersStatisticsMeta `json:"meta,omitempty"`
 }
 
+// last, side, league (null for all), historyFrom (only if matches before your plan’s history were dropped)
+type PlayersHitRateMeta struct {
+	Last        *int64  `json:"last,omitempty"`
+	Side        *string `json:"side,omitempty"`
+	League      *int64  `json:"league,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media         *string  `json:"media,omitempty"`
+	IgnoredParams []string `json:"ignoredParams,omitempty"`
+}
+
+// PlayersHitRateResponse is the envelope GET /v2/players/{id}/hit-rate answers with.
+type PlayersHitRateResponse struct {
+	// Data is the answer itself.
+	Data PlayerHitRate `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *PlayersHitRateMeta `json:"meta,omitempty"`
+}
+
 // league, season, type (as applied), count (number of spots)
 type PlayersShotChartMeta struct {
 	League *int64  `json:"league,omitempty"`
@@ -11898,6 +12059,29 @@ type LeaguesTopPlayersResponse struct {
 	Meta *LeaguesTopPlayersMeta `json:"meta,omitempty"`
 }
 
+// season, limit, count (players on the list), players (everyone in the season’s sums), matches (finished matches added up), matchesWithoutData (finished matches that have no player lines and are therefore in no sum; null if that is true of the whole season), updatedAt (when the sums were made, ISO-8601 in UTC, or null), unknown (names from scoring that scored nothing)
+type LeaguesFantasyPointsMeta struct {
+	Season             *int64   `json:"season,omitempty"`
+	Limit              *int64   `json:"limit,omitempty"`
+	Count              *int64   `json:"count,omitempty"`
+	Players            *int64   `json:"players,omitempty"`
+	Matches            *int64   `json:"matches,omitempty"`
+	MatchesWithoutData *int64   `json:"matchesWithoutData,omitempty"`
+	UpdatedAt          *string  `json:"updatedAt,omitempty"`
+	Unknown            []string `json:"unknown,omitempty"`
+	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
+	Media         *string  `json:"media,omitempty"`
+	IgnoredParams []string `json:"ignoredParams,omitempty"`
+}
+
+// LeaguesFantasyPointsResponse is the envelope GET /v2/leagues/{id}/fantasy-points answers with.
+type LeaguesFantasyPointsResponse struct {
+	// Data is the answer itself.
+	Data []FantasyPlayer `json:"data"`
+	// Meta describes the answer (paging, the filters applied); nil when the API sends none.
+	Meta *LeaguesFantasyPointsMeta `json:"meta,omitempty"`
+}
+
 // season, type, category (null for all), count (categories)
 type LeaguesTopPerformancesMeta struct {
 	Season   *int64  `json:"season,omitempty"`
@@ -12056,11 +12240,12 @@ type LeaguesGroupsResponse struct {
 	Meta *LeaguesGroupsMeta `json:"meta,omitempty"`
 }
 
-// season, group, count
+// season, group, count, historyFrom (only if matches before your plan’s history were dropped)
 type LeaguesGroupFixturesMeta struct {
-	Season *int64 `json:"season,omitempty"`
-	Group  *int64 `json:"group,omitempty"`
-	Count  *int64 `json:"count,omitempty"`
+	Season      *int64  `json:"season,omitempty"`
+	Group       *int64  `json:"group,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12074,13 +12259,14 @@ type LeaguesGroupFixturesResponse struct {
 	Meta *LeaguesGroupFixturesMeta `json:"meta,omitempty"`
 }
 
-// season, venue, page, count, hasNextPage; truncated and hint appear when no further page is served although the list may continue
+// season, venue, page, count, hasNextPage, historyFrom (only if matches before your plan’s history were dropped); truncated and hint appear when no further page is served although the list may continue
 type LeaguesVenueFixturesMeta struct {
 	Season      *int64  `json:"season,omitempty"`
 	Venue       *int64  `json:"venue,omitempty"`
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	Truncated   *bool   `json:"truncated,omitempty"`
 	Hint        *string `json:"hint,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
@@ -12113,11 +12299,12 @@ type LeaguesInjuriesResponse struct {
 	Meta *LeaguesInjuriesMeta `json:"meta,omitempty"`
 }
 
-// league, order, count
+// league, order, count, historyFrom (only if matches before your plan’s history were dropped)
 type LeaguesRecentPerformancesMeta struct {
-	League *int64  `json:"league,omitempty"`
-	Order  *string `json:"order,omitempty"`
-	Count  *int64  `json:"count,omitempty"`
+	League      *int64  `json:"league,omitempty"`
+	Order       *string `json:"order,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12270,9 +12457,10 @@ type LeaguesWeeklyPerformersResponse struct {
 	Meta *LeaguesWeeklyPerformersMeta `json:"meta,omitempty"`
 }
 
-// count
+// count, historyFrom (only if a match before your plan’s history was dropped)
 type LeaguesFeaturedFixturesMeta struct {
-	Count *int64 `json:"count,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12372,11 +12560,12 @@ type CategoriesListResponse struct {
 	Meta *CategoriesListMeta `json:"meta,omitempty"`
 }
 
-// category, month, count
+// category, month, count, historyFrom (only if tournaments that ended before your plan’s history were dropped)
 type CategoriesCalendarMeta struct {
-	Category *int64  `json:"category,omitempty"`
-	Month    *string `json:"month,omitempty"`
-	Count    *int64  `json:"count,omitempty"`
+	Category    *int64  `json:"category,omitempty"`
+	Month       *string `json:"month,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12429,11 +12618,12 @@ type LeaguesPopularResponse struct {
 	Meta *LeaguesPopularMeta `json:"meta,omitempty"`
 }
 
-// sport, month, count (days)
+// sport, month, count (days), historyFrom (only if days before your plan’s history were dropped)
 type RacesCalendarMeta struct {
-	Sport *string `json:"sport,omitempty"`
-	Month *string `json:"month,omitempty"`
-	Count *int64  `json:"count,omitempty"`
+	Sport       *string `json:"sport,omitempty"`
+	Month       *string `json:"month,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12447,17 +12637,18 @@ type RacesCalendarResponse struct {
 	Meta *RacesCalendarMeta `json:"meta,omitempty"`
 }
 
-// date, sport, count, complete; if you sent tz also tz, utcFrom, utcTo; truncated and hint appear when no further page is served although the list may continue
+// date, sport, count, complete; if you sent tz also tz, utcFrom, utcTo, and historyFrom once races before your plan’s history were dropped; truncated and hint appear when no further page is served although the list may continue
 type RacesListMeta struct {
-	Date      *string `json:"date,omitempty"`
-	Sport     *string `json:"sport,omitempty"`
-	Count     *int64  `json:"count,omitempty"`
-	Complete  *bool   `json:"complete,omitempty"`
-	Tz        *string `json:"tz,omitempty"`
-	UtcFrom   *string `json:"utcFrom,omitempty"`
-	UtcTo     *string `json:"utcTo,omitempty"`
-	Truncated *bool   `json:"truncated,omitempty"`
-	Hint      *string `json:"hint,omitempty"`
+	Date        *string `json:"date,omitempty"`
+	Sport       *string `json:"sport,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	Complete    *bool   `json:"complete,omitempty"`
+	Tz          *string `json:"tz,omitempty"`
+	UtcFrom     *string `json:"utcFrom,omitempty"`
+	UtcTo       *string `json:"utcTo,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
+	Truncated   *bool   `json:"truncated,omitempty"`
+	Hint        *string `json:"hint,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12714,8 +12905,9 @@ type RefereesFixturesResponse struct {
 	Meta *RefereesFixturesMeta `json:"meta,omitempty"`
 }
 
-// AgenciesGetMeta is the meta object of a agencies.get answer.
+// historyFrom (only if moves before your plan’s history were dropped from latestTransfers)
 type AgenciesGetMeta struct {
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`
@@ -12870,13 +13062,14 @@ type VenuesFixturesResponse struct {
 	Meta *VenuesFixturesMeta `json:"meta,omitempty"`
 }
 
-// query, type (null if you sent none), page, count, hasNextPage; truncated and hint appear when no further page is served although the list may continue
+// query, type (null if you sent none), page, count, hasNextPage, historyFrom (only if matches or races before your plan’s history were dropped); truncated and hint appear when no further page is served although the list may continue
 type SearchQueryMeta struct {
 	Query       *string `json:"query,omitempty"`
 	Type        *string `json:"type,omitempty"`
 	Page        *int64  `json:"page,omitempty"`
 	Count       *int64  `json:"count,omitempty"`
 	HasNextPage *bool   `json:"hasNextPage,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	Truncated   *bool   `json:"truncated,omitempty"`
 	Hint        *string `json:"hint,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
@@ -12956,14 +13149,15 @@ type LeaguesOddsResponse struct {
 	Meta *LeaguesOddsMeta `json:"meta,omitempty"`
 }
 
-// count, date, sport
+// count, date, sport; if you sent tz also tz, utcFrom, utcTo, and historyFrom once matches before your plan’s history were dropped
 type OddsListMeta struct {
-	Count   *int64  `json:"count,omitempty"`
-	Date    *string `json:"date,omitempty"`
-	Sport   *string `json:"sport,omitempty"`
-	Tz      *string `json:"tz,omitempty"`
-	UtcFrom *string `json:"utcFrom,omitempty"`
-	UtcTo   *string `json:"utcTo,omitempty"`
+	Count       *int64  `json:"count,omitempty"`
+	Date        *string `json:"date,omitempty"`
+	Sport       *string `json:"sport,omitempty"`
+	Tz          *string `json:"tz,omitempty"`
+	UtcFrom     *string `json:"utcFrom,omitempty"`
+	UtcTo       *string `json:"utcTo,omitempty"`
+	HistoryFrom *string `json:"historyFrom,omitempty"`
 	// Null on plans with images. On the Free trial, whose answers carry every image URL (logos, photos, flags, thumbnails) as null, a note saying where images are available.
 	Media         *string  `json:"media,omitempty"`
 	IgnoredParams []string `json:"ignoredParams,omitempty"`

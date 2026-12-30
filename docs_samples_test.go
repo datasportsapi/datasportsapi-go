@@ -201,6 +201,16 @@ func _() {
 	_, _ = res, err
 }
 
+// fixtures.fantasyPoints
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var scoring string
+	res, err := client.Fixtures.FantasyPoints(ctx, id, &datasportsapi.FixturesFantasyPointsParams{Scoring: scoring})
+	_, _ = res, err
+}
+
 // fixtures.momentum
 func _() {
 	ctx := context.Background()
@@ -774,6 +784,17 @@ func _() {
 	_, _ = res, err
 }
 
+// players.hitRate
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var stat string
+	var line float64
+	res, err := client.Players.HitRate(ctx, id, &datasportsapi.PlayersHitRateParams{Stat: stat, Line: line})
+	_, _ = res, err
+}
+
 // players.shotChart
 func _() {
 	ctx := context.Background()
@@ -1024,6 +1045,17 @@ func _() {
 	for page, err := range client.Leagues.TopPlayersPages(ctx, id, &datasportsapi.LeaguesTopPlayersParams{Season: season}) {
 		_, _ = page, err
 	}
+	_, _ = res, err
+}
+
+// leagues.fantasyPoints
+func _() {
+	ctx := context.Background()
+	client := datasportsapi.NewClient()
+	var id int64
+	var season int64
+	var scoring string
+	res, err := client.Leagues.FantasyPoints(ctx, id, &datasportsapi.LeaguesFantasyPointsParams{Season: season, Scoring: scoring})
 	_, _ = res, err
 }
 

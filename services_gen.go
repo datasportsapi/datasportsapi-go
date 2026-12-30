@@ -435,6 +435,19 @@ func (s *FixturesService) BestPlayers(ctx context.Context, id int64) (*FixturesB
 	return out, nil
 }
 
+// FantasyPoints calls GET /v2/fixtures/{id}/fantasy-points: Fixture fantasy points.
+//
+// Plans: pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/fixtures/fantasy-points/
+func (s *FixturesService) FantasyPoints(ctx context.Context, id int64, params *FixturesFantasyPointsParams) (*FixturesFantasyPointsResponse, error) {
+	out := new(FixturesFantasyPointsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/fixtures/"+strconv.FormatInt(id, 10)+"/fantasy-points", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // Momentum calls GET /v2/fixtures/{id}/momentum: Momentum.
 //
 // Plans: pro, business, enterprise.
@@ -1340,6 +1353,19 @@ func (s *PlayersService) Statistics(ctx context.Context, id int64, params *Playe
 	return out, nil
 }
 
+// HitRate calls GET /v2/players/{id}/hit-rate: Player hit rate.
+//
+// Plans: business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/players/hit-rate/
+func (s *PlayersService) HitRate(ctx context.Context, id int64, params *PlayersHitRateParams) (*PlayersHitRateResponse, error) {
+	out := new(PlayersHitRateResponse)
+	if err := s.c.do(ctx, "GET", "/v2/players/"+strconv.FormatInt(id, 10)+"/hit-rate", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ShotChart calls GET /v2/players/{id}/shot-chart: Season shot chart.
 //
 // Plans: free, starter, pro, business, enterprise.
@@ -1775,6 +1801,19 @@ func (s *LeaguesService) TopPlayersPages(ctx context.Context, id int64, params *
 			p.Page = &next.page
 		}
 	}
+}
+
+// FantasyPoints calls GET /v2/leagues/{id}/fantasy-points: League fantasy points.
+//
+// Plans: pro, business, enterprise.
+//
+// Docs: https://datasportsapi.com/docs/leagues/fantasy-points/
+func (s *LeaguesService) FantasyPoints(ctx context.Context, id int64, params *LeaguesFantasyPointsParams) (*LeaguesFantasyPointsResponse, error) {
+	out := new(LeaguesFantasyPointsResponse)
+	if err := s.c.do(ctx, "GET", "/v2/leagues/"+strconv.FormatInt(id, 10)+"/fantasy-points", params.query(), nil, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // TopPerformances calls GET /v2/leagues/{id}/top-performances: Top match performances.
@@ -3210,6 +3249,21 @@ func (p *FixturesMainEventsParams) query() url.Values {
 	return q
 }
 
+// FixturesFantasyPointsParams holds the query parameters of FantasyPoints (GET /v2/fixtures/{id}/fantasy-points). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type FixturesFantasyPointsParams struct {
+	// Your rules, written figure:weight and joined by commas, for example points:1,rebounds:1.2,assists:1.5,turnovers:-1. At most 30 figures and 2,000 characters; a weight is between -100 and 100 and has 3 decimals at most. The figures are keys of LineupPlayer.statistics, as on /v2/fixtures/{id}/lineups; [the list per sport](/docs/reference/statistics/#computed-figures) has them all. A name that the sport does not have, or that makes no sense as a sum (percentages, ratings, averages, longest), scores nothing and comes back in meta.unknown. If no other is left, you get 400. Required.
+	Scoring string
+}
+
+func (p *FixturesFantasyPointsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("scoring", p.Scoring)
+	return q
+}
+
 // FixturesShotmapParams holds the query parameters of Shotmap (GET /v2/fixtures/{id}/shotmap). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type FixturesShotmapParams struct {
 	// home or away. For basketball you have to send this or player, one of the two; all other sports reject it. One of: home, away.
@@ -3477,6 +3531,39 @@ func (p *PlayersStatisticsParams) query() url.Values {
 	q.Set("season", strconv.FormatInt(p.Season, 10))
 	if p.Type != nil {
 		q.Set("type", *p.Type)
+	}
+	return q
+}
+
+// PlayersHitRateParams holds the query parameters of HitRate (GET /v2/players/{id}/hit-rate). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type PlayersHitRateParams struct {
+	// the figure to compare, a key of LineupPlayer.statistics as on /v2/fixtures/{id}/lineups: points, rebounds, assists, threePointersMade, shotsOnGoal, tackles, saves and so on; [the list per sport](/docs/reference/statistics/#computed-figures) has them all. A figure of another sport gives 400, with the valid names in the message. So does one that the source only reports above zero, such as keyPass. Required.
+	Stat string
+	// the number to compare with, such as 24.5 or 20, with 2 decimals at most. It may be negative, for plusMinus. If the line is whole, a match that ends exactly on it is a push. Required.
+	Line float64
+	// how many matches to look at, the latest first, out of those that have the figure: 1 to 50, 10 if left out. games says how many were found. Default: 10.
+	Last *int64
+	// home or away for one side only; all is the default. One of: all, home, away. Default: "all".
+	Side *string
+	// league id, to stay within one competition. Left out, everything counts, cups and preseason too.
+	League *int64
+}
+
+func (p *PlayersHitRateParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("stat", p.Stat)
+	q.Set("line", strconv.FormatFloat(p.Line, 'f', -1, 64))
+	if p.Last != nil {
+		q.Set("last", strconv.FormatInt(*p.Last, 10))
+	}
+	if p.Side != nil {
+		q.Set("side", *p.Side)
+	}
+	if p.League != nil {
+		q.Set("league", strconv.FormatInt(*p.League, 10))
 	}
 	return q
 }
@@ -3841,6 +3928,29 @@ func (p *LeaguesTopPlayersParams) query() url.Values {
 	return q
 }
 
+// LeaguesFantasyPointsParams holds the query parameters of FantasyPoints (GET /v2/leagues/{id}/fantasy-points). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
+type LeaguesFantasyPointsParams struct {
+	// season id, as listed by /v2/leagues/{id}/seasons. Required.
+	Season int64
+	// Your rules, written figure:weight and joined by commas, for example points:1,rebounds:1.2,assists:1.5,turnovers:-1. At most 30 figures and 2,000 characters; a weight is between -100 and 100 and has 3 decimals at most. The figures are keys of LineupPlayer.statistics, as on /v2/fixtures/{id}/lineups; [the list per sport](/docs/reference/statistics/#computed-figures) has them all. A name that the sport does not have, or that makes no sense as a sum (percentages, ratings, averages, longest), scores nothing and comes back in meta.unknown. If no other is left, you get 400. Required.
+	Scoring string
+	// how many players to return, from the top: 1 to 500, 100 if left out. Default: 100.
+	Limit *int64
+}
+
+func (p *LeaguesFantasyPointsParams) query() url.Values {
+	q := url.Values{}
+	if p == nil {
+		return q
+	}
+	q.Set("season", strconv.FormatInt(p.Season, 10))
+	q.Set("scoring", p.Scoring)
+	if p.Limit != nil {
+		q.Set("limit", strconv.FormatInt(*p.Limit, 10))
+	}
+	return q
+}
+
 // LeaguesTopPerformancesParams holds the query parameters of TopPerformances (GET /v2/leagues/{id}/top-performances). Required fields are values; optional ones are pointers (set them with Ptr) and are left out when nil.
 type LeaguesTopPerformancesParams struct {
 	// season id, as listed by /v2/leagues/{id}/seasons. Required.
@@ -4036,7 +4146,7 @@ type LeaguesTopTeamsParams struct {
 	Season int64
 	// which matches are counted: overall, home, away, regularSeason, playoffs, top16 (basketball), or mainDraw and qualification in tennis. When left out, the season’s main one; meta.type repeats what was used. One of: overall, home, away, regularSeason, playoffs, mainDraw, top16, qualification.
 	Type *string
-	// a single board, by the name of its category (goals, for example). If the season lacks it, the list is empty; a name that no season uses is a 400.
+	// a single board, by the name of its category (goalsScored, for example). If the season lacks it, the list is empty; a name that no season uses is a 400.
 	Category *string
 	// places per board, 1 to 50 (10 when left out). Default: 10.
 	Limit *int64

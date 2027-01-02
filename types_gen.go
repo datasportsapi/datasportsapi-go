@@ -18,7 +18,7 @@ type Fixture struct {
 	StartTime *string `json:"startTime"`
 	// The final whistle, for a match the source followed live; null when it did not. Never read it to find out whether a match is over: `status` says that. If we followed the match live, it is the finish as we recorded it; otherwise it is the source’s last change to the fixture, kept only when that falls within a believable length of match after the start (judged by how many periods the sport has and how long each lasts, or, for sports played in sets, by how long a match there normally takes). In cricket it is null when somebody filed the result afterwards and nobody followed the match live, and also when the source’s last change is too far from the start for the format; the innings tell us how far is plausible, and a match over several days has to end within a day’s play. In padel the value comes solely from our live watch, since the source stamps its changes in hourly batches; without that watch it stays null. Padel, basketball and ice hockey also read null when the computed end would lie closer to startTime than durations.totalSeconds, the playing time the source reports. Two more cases are null. One is, in football, a match the source never moved into a half: the source shuts it 150 minutes after the start, or once somebody enters the result, and that is no final whistle. The other is, in any sport played to a fixed time, a match whose result came in only minutes after it was put in play. `updatedAt` keeps the moment of the closing or of the entry in both. Null for every fixture that is not finished, in every sport, and whenever the end cannot be pinned down with confidence.
 	EndTime *string `json:"endTime"`
-	// The last moment the result moved. Counted: the score (`current` and `periods` of homeScore / awayScore), the status (type or code), the winner and the result note. So a goal, a new period, the final, a postponement and any later correction count, however late, and so does a game, leg or point decided inside a set (period scores of the set sports) or a Counter-Strike round. Kills in Dota 2 and League of Legends are the exception, because their periods tally kills; a finished game still moves it through `current`. Re-reading a match without those fields changing leaves it alone. A fixture first seen already settled (finished, postponed, …) takes the time of the source’s last change to our copy, or its end if that came after. It lives apart from endTime: a match that was closed or given a result with no final whistle has a time here while endTime is null, and it does not move when an endTime is filled in or taken away later. Age does not erase it. Null for a match that has not started and never changed status, and for a settled one that carries no date at the source. GET /v2/fixtures/changed lists what moved since an instant.
+	// The last moment the result moved. Counted: the score (`current` and `periods` of homeScore / awayScore), the status (type or code), the winner and the result note. So a goal, a new period, the final, a postponement and any later correction count, however late, as does the confirmation of an `unconfirmed` result even at the same score, and so does a game, leg or point decided inside a set (period scores of the set sports) or a Counter-Strike round. Kills in Dota 2 and League of Legends are the exception, because their periods tally kills; a finished game still moves it through `current`. Re-reading a match without those fields changing leaves it alone. A fixture first seen already settled (finished, postponed, …) takes the time of the source’s last change to our copy, or its end if that came after. It lives apart from endTime: a match that was closed or given a result with no final whistle has a time here while endTime is null, and it does not move when an endTime is filled in or taken away later. Age does not erase it. Null for a match that has not started and never changed status, and for a settled one that carries no date at the source. GET /v2/fixtures/changed lists what moved since an instant.
 	UpdatedAt *string `json:"updatedAt"`
 	// When the source plans the match to finish: for cricket, the close of play on the last scheduled day (about four hours after the start for a T20, five days for a Test). It is the source's figure and may stay as planned after an early finish or be set to the real finish. /v2/fixtures?date= lists the fixture on every day from startTime to scheduledEndTime, the way the source lists and counts it, so a Test shows on all five days (before, during and after play) and a T20 that starts before midnight on both of its days. Null when the source gives none (every sport but cricket for now), in which case the fixture appears on its start day only, and on a later day just while it is still going or finished after midnight.
 	ScheduledEndTime *string `json:"scheduledEndTime"`
@@ -148,6 +148,8 @@ type Fixture struct {
 	Unofficial *bool `json:"unofficial"`
 	// Sports played in sets or rounds: the length of every finished period. Null for sports the source does not time by period (football, basketball, …) and until the first period is over. Delivered live via WebSocket deltas.
 	Durations *Durations `json:"durations"`
+	// True when a match is over but nobody has confirmed its result so far: the score on show may still be replaced, so treat it neither as final nor as a draw. False as soon as the result is confirmed, whether or not the score moves with it, and also if the match is postponed, canceled or given another date. Every other fixture reads false, and so does this one until it ends. Delivered live via WebSocket deltas; /v2/fixtures/changed names the fixture when the value goes back to false.
+	Unconfirmed bool `json:"unconfirmed"`
 	// Whether the source names this competition's visitors first, the "Away @ Home" style of the North American leagues (NFL, NBA, NCAA, NHL, AHL and some baseball leagues): true there, false where the home side comes first. Handy for ordering the two sides the way local fans read them; the tracker widget follows it. Some older fixtures read null.
 	AwayFirst *bool `json:"awayFirst"`
 	// Sports with a running clock, such as football: the stoppage minutes the officials announced for each period, keyed as in ScoreSide.periods (period1 and period2 for the halves, extra1 / extra2 for the two halves of extra time). A period's figure stays here once it is over, whereas clock.injuryTimeMinutes only covers the period being played and turns null at a break, so the first half's added time can still be read at half-time and after the match. Null when nothing was announced, and on some older fixtures. WebSocket deltas carry the periods that change. Unit: minutes.
@@ -199,6 +201,8 @@ type FixtureSummary struct {
 	HomeScore *float64 `json:"homeScore"`
 	// The away side’s current score, on the same terms.
 	AwayScore *float64 `json:"awayScore"`
+	// Same meaning as on Fixture: the match has ended without a confirmed result, so its score is provisional.
+	Unconfirmed bool `json:"unconfirmed"`
 }
 
 // FixtureSummaryLeague is a JSON object of the API.
@@ -471,6 +475,8 @@ type FixturePatch struct {
 	LineupsConfirmed *bool `json:"lineupsConfirmed,omitempty"`
 	// The fixture switched to (true) or away from (false) final-result-only coverage. The source reports this in its REST data only, so the delta goes out as soon as we pick the change up there.
 	FinalResultOnly *bool `json:"finalResultOnly,omitempty"`
+	// Turns true together with the end of a match that has no confirmed result yet (Fixture.unconfirmed). When it turns false, either the result is now certain, with the score you hold or a new one, or the match does not count as finished any more.
+	Unconfirmed *bool `json:"unconfirmed,omitempty"`
 	// Expected-goals data for the fixture has appeared at the source or been withdrawn.
 	XgAvailable *bool `json:"xgAvailable,omitempty"`
 	// Per-player statistics for the fixture have appeared at the source or been withdrawn.
@@ -1476,6 +1482,8 @@ type FormFixture struct {
 	ScoreAgainst *int64 `json:"scoreAgainst"`
 	// Outcome for the team as interpreted by the source; matches settled in overtime or on penalties count as a win for the side that prevailed.
 	Result *FormResult `json:"result"`
+	// Same meaning as on Fixture: the match has ended without a confirmed result, so its score is provisional.
+	Unconfirmed bool `json:"unconfirmed"`
 }
 
 // The latest matches of each side before a fixture, across every competition, each with opponent, score and result. Filled for tennis as well, where the competition form guide (/v2/fixtures/{id}/form) has nothing.
@@ -2722,6 +2730,8 @@ type CupBlock struct {
 	MatchCount *int64 `json:"matchCount"`
 	// Fixture ids for the tie (usable with /v2/fixtures/{id}), in the order our data source gives them.
 	FixtureIDs []int64 `json:"fixtureIds"`
+	// True as long as any fixture of the tie has ended without a confirmed result (Fixture.unconfirmed).
+	Unconfirmed bool `json:"unconfirmed"`
 	// Flag from our data source indicating the participant advances without playing a fixture.
 	AutomaticProgression bool `json:"automaticProgression"`
 	// Venue of the tie when our data source provides one (for a one-off final, or the ground of the first leg).
@@ -2811,6 +2821,8 @@ type SearchFixture struct {
 	HomeScore *float64 `json:"homeScore"`
 	// The same for the away side.
 	AwayScore *float64 `json:"awayScore"`
+	// Same meaning as on Fixture: the match has ended without a confirmed result, so its score is provisional.
+	Unconfirmed bool `json:"unconfirmed"`
 }
 
 // One leaderboard for a season.
@@ -3152,6 +3164,8 @@ type PlayerFixture struct {
 	Unofficial *bool `json:"unofficial"`
 	// Sports played in sets or rounds: the length of every finished period. Null for sports our data source does not time by period (football, basketball, …) and until the first period is over. Delivered live through WebSocket deltas.
 	Durations *Durations `json:"durations"`
+	// True when a match is over but nobody has confirmed its result so far: the score on show may still be replaced, so treat it neither as final nor as a draw. False as soon as the result is confirmed, whether or not the score moves with it, and also if the match is postponed, canceled or given another date. Every other fixture reads false, and so does this one until it ends. Delivered live via WebSocket deltas; /v2/fixtures/changed names the fixture when the value goes back to false.
+	Unconfirmed bool `json:"unconfirmed"`
 	// true where the source lists the visitors first ("Away @ Home": NFL, NBA, NCAA, NHL, AHL and some baseball leagues), false where home leads. Null on some older fixtures.
 	AwayFirst *bool `json:"awayFirst"`
 	// Running-clock sports such as football: the announced stoppage minutes per period, keyed like ScoreSide.periods (period1, period2, extra1, extra2), kept after each period ends (clock.injuryTimeMinutes covers only the period in play). Null when none was announced, and on some older fixtures. Unit: minutes.
@@ -5940,6 +5954,8 @@ type LiveWireEvent struct {
 	Away *LiveWireTeam `json:"away"`
 	// Set on a score moment at which one side’s tally fell below the fixture’s previous moment, meaning the source took a score back (a goal ruled out, a point amended); display it as a correction rather than as a score for `side`. Every other moment reads false, as do some older ones.
 	Correction bool `json:"correction"`
+	// How the fixture stands at present, not at that moment: true as long as its result awaits confirmation (Fixture.unconfirmed). Once it is confirmed, the earlier moments of the match read false again too.
+	Unconfirmed bool `json:"unconfirmed"`
 }
 
 // The fixture’s status just after the change (`type`, `phase` and `period`, as on Fixture).

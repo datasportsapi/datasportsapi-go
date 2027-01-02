@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the version of this module.
-const Version = "0.3.1"
+const Version = "0.3.2"
 
 const (
 	// DefaultBaseURL is where the client sends requests unless told otherwise.
